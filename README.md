@@ -4,7 +4,7 @@ Does a stochastic volatility model improve the pricing and hedging of SPX option
 
 This study will compare Black–Scholes with a single daily volatility, Black–Scholes with an SVI volatility smile, and Heston. The key test is whether a better fit to today's quotes also reduces subsequent hedging losses. All three models will face the same contracts, observation times and trading costs.
 
-**Status** — Daily chain ingestion and static arbitrage screening are available for development years. Model comparisons are pending.
+**Status** — The development pipeline and the Black–Scholes–Merton benchmark are implemented. Hedging and risk results are pending.
 
 ## Study design
 
@@ -53,3 +53,17 @@ The output in `data/processed/YYYY/` contains:
 - `quality.json` — input and output checksums, one primary decision per row, overlapping flags per eligible slice and daily counts.
 
 These are necessary consistency checks. Calendar arbitrage needs a fitted forward-adjusted surface. A hedging simulation must retain the full trading calendar and define how to handle unavailable exits before opening positions.
+
+## European option benchmark
+
+```python
+from options_lab.black_scholes import European
+
+option = European("call", spot=100, strike=105, maturity=0.25, rate=0.04, dividend=0.02)
+result = option.value(volatility=0.18)
+print(result.price, result.delta, option.implied_volatility(result.price))
+```
+
+Rates and yield are continuously compounded. Volatility uses annual decimals. Theta measures one year of calendar time. Multiply vega and rho by 0.01 for a one percentage point change. Pricing accepts zero volatility as a limiting case. Greeks require positive volatility and time. The IV solver returns zero at the discounted intrinsic value and rejects quotes outside the pricing bounds.
+
+The [synthetic benchmark](tests/test_black_scholes.py) compares 72 cases with QuantLib for both option types, three strikes, three tenors, two rates and two volatilities. Absolute tolerances are 1e-9 for prices and Greeks, and 1e-8 for implied volatility. Finite differences and put-call parity provide separate checks.
