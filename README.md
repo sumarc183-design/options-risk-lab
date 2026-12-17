@@ -115,6 +115,14 @@ calls = model.prices(forward=100, strikes=[90, 100, 110], t=0.25, discount=0.99)
 
 The [benchmark](tests/test_heston.py) compares 72 synthetic prices with QuantLib's analytic Heston engine to an absolute tolerance of 1e-7. It includes a negative Feller margin, positive and negative correlations, and expiries from seven days to one year. Quadrature accuracy needs separate checks for parameters outside the benchmark.
 
+## Heston calibration pilot
+
+Run `uv run --frozen python -m options_lab.heston_fit 2016 2017 2018` on the existing parity pilots. Each month's first retained session contributes the shortest, middle and longest eligible maturities. Each maturity uses five to nine strikes ranked within |log(K/F)| ≤ 0.06.
+
+The [calibrator](options_lab/heston_fit.py) converts puts to calls by parity and normalizes prices by the discounted forward. Two bounded starts compete on squared residuals divided by Black vega with a floor of 0.02, with equal weighting across expiries. The reported RMSE is unweighted and expressed in basis points of the discounted forward.
+
+The first fit uses 384 integration nodes. If repricing changes a normalized premium by at least 1e-6, both starts are rerun with 768 and, if needed, 1,536 nodes. Each local `heston.json` retains integration checks, optimization failures, parameter bounds and the Feller margin. This small, in-sample exercise tests numerical feasibility. It cannot establish pricing or hedging performance on future dates.
+
 ## Compare development years
 
 After running the four steps for each selected year, run
