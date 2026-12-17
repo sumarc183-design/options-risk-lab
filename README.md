@@ -4,7 +4,7 @@ Does a stochastic volatility model improve the pricing and hedging of SPX option
 
 This study will compare Black–Scholes with a single daily volatility, Black–Scholes with an SVI volatility smile, and Heston. The key test is whether a better fit to today's quotes also reduces subsequent hedging losses. All three models will face the same contracts, observation times and trading costs.
 
-**Status** — Daily chain ingestion is available for development years. Model comparisons are pending.
+**Status** — Daily chain ingestion and static arbitrage screening are available for development years. Model comparisons are pending.
 
 ## Study design
 
@@ -33,8 +33,23 @@ Use Python 3.12 and uv from the repository root. Tests generate their own inputs
 uv sync --locked
 uv run --frozen pytest -q
 uv run --frozen python -m options_lab.ingest 2017
+uv run --frozen python -m options_lab.clean 2017
 ```
 
 Supply twelve monthly files under `data/raw/spx_eod_YYYY/spx_eod_YYYYMM.txt`. The loader accepts 2015–2018 only. It checks filenames, column consistency, quote dates, session membership and daily spot consistency. Missing sessions remain visible in the manifest. Each file and the typed Parquet output have a SHA-256 digest in `data/staging/YYYY/manifest.json`.
 
 The reference calendar uses QuantLib's NYSE sessions as a proxy for US market days. Early closes follow the exchange schedules for [2015–2016](https://ir.theice.com/press/news-details/2014/NYSE-Group-2016-Holiday-Calendar-and-Early-Closings/default.aspx), [2017](https://ir.theice.com/press/news-details/2016/NYSE-Group-Announces-2017-Holiday-and-Early-Closings-Calendar/default.aspx) and [2018](https://ir.theice.com/press/news-details/2017/NYSE-Group-Announces-2018-2019-and-2020-Holiday-and-Early-Closings-Calendar/default.aspx).
+
+## What survives screening?
+
+The pilot keeps matched calls and puts with 7–90 calendar days remaining, strikes within 10% of spot, positive uncrossed quotes and relative spreads up to 20%. Duplicate keys, shortened sessions and third-Friday expiries are excluded. Missing volume remains unknown. These development settings may change before the 2019 freeze.
+
+The [SQL rules](options_lab/screen.sql) check vertical spreads and butterflies at bid and ask, including unequal strike gaps. Put-call parity requires one line `A − D × strike` to fit every call-minus-put interval within each expiry, with discount factor D between zero and one. This assumes non-negative rates. A flagged expiry is discarded. Each surviving day needs at least three expiries with ten paired strikes each.
+
+The output in `data/processed/YYYY/` contains:
+
+- `chains.parquet` — selected quotes for calibration.
+- `slices.parquet` — diagnostics by date and expiry for slices with paired quotes.
+- `quality.json` — input and output checksums, one primary decision per row, overlapping flags per eligible slice and daily counts.
+
+These are necessary consistency checks. Calendar arbitrage needs a fitted forward-adjusted surface. A hedging simulation must retain the full trading calendar and define how to handle unavailable exits before opening positions.
