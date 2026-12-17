@@ -4,7 +4,7 @@ Does a stochastic volatility model improve the pricing and hedging of SPX option
 
 This study will compare Black–Scholes with a single daily volatility, Black–Scholes with an SVI volatility smile, and Heston. The key test is whether a better fit to today's quotes also reduces subsequent hedging losses. All three models will face the same contracts, observation times and trading costs.
 
-**Status** — The development pipeline and the Black–Scholes–Merton benchmark are implemented. Hedging and risk results are pending.
+**Status** — The development pipeline and Black–Scholes–Merton benchmark are implemented. An exploratory SVI calibration checks each expiry for shape violations. Heston, hedging and risk results are pending.
 
 ## Study design
 
@@ -75,3 +75,11 @@ After screening, run `uv run --frozen python -m options_lab.pilot 2017`. The out
 For each date and expiry, regress call minus put midpoints on strike. Project the negative slope onto the feasible discount interval, then constrain the median estimate of the prepaid forward to the intersection of quote intervals. The pilot takes the out-of-the-money side at the resulting forward and inverts its midpoint using ACT/365. The vendor IV is used only for comparison.
 
 Wide spreads can make the inferred discount factor imprecise. The summary records how often the regression needed projection and the median interval width. Since the same quotes inform the forward and the fitted volatilities, this exercise cannot establish out-of-sample accuracy.
+
+## Smile diagnostics
+
+Run `uv run --frozen python -m options_lab.svi_pilot 2017` after the parity pilot. Each date and expiry has a separate raw SVI fit to total variance, with log-forward moneyness `k = log(K/F)`.
+
+The solver first tries 78 combinations of center and width. For each combination, least squares estimates the three remaining linear coefficients. The two best admissible candidates seed nonlinear refinement, with fixed initial values as a fallback. The objective minimizes squared total variance errors. A positive variance floor and bounds on the wing slopes restrict the shape. The pilot also restricts the center to ±0.12 and width to [0.0001, 0.12]. These development bounds reflect the narrow strike range. Extrapolation beyond that range is untested.
+
+The local `svi.json` includes failed optimizations, IV errors and two diagnostics based on [Gatheral and Jacquier](https://arxiv.org/abs/1204.0646). A negative density factor flags a butterfly violation. A decrease in total variance at the same k across adjacent expiries flags a calendar violation. Both checks use 201 points within observed support and a tolerance of 1e-8. Independent fits can cross. A clean grid alone gives no global guarantee.
