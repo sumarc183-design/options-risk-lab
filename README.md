@@ -4,7 +4,7 @@ Does a stochastic volatility model improve the pricing and hedging of SPX option
 
 This study will compare Black–Scholes with a single daily volatility, Black–Scholes with an SVI volatility smile, and Heston. The key test is whether a better fit to today's quotes also reduces subsequent hedging losses. All three models will face the same contracts, observation times and trading costs.
 
-**Status** — The development pipeline and Black–Scholes–Merton benchmark are implemented. An exploratory SVI calibration checks each expiry for shape violations. Heston, hedging and risk results are pending.
+**Status** — The development pipeline, three volatility surface experiments and European Black–Scholes–Merton and Heston pricing are implemented. Hedging and risk results are pending.
 
 ## Study design
 
@@ -101,6 +101,19 @@ After both pilots, run `uv run --frozen python -m options_lab.projection 2016 20
 The [projection](options_lab/projection.py) changes only the constant term of each raw SVI smile. For consecutive tenors, the minimum long-minus-short total variance on 1,001 common strike coordinates defines an inequality on the difference of the two shifts. Adding the cumulative minimum gaps turns these inequalities into a monotone sequence problem. Weighted isotonic regression minimizes the sum of squared shifts in annualized variance, with weights 1/T² on total variance shifts.
 
 Verification uses 2,001 points for density and calendar checks with a tolerance of 1e-8. Missing raw fits, invalid adjusted parameters or failed verification trigger a documented fallback to joint SSVI for the entire session. A failed fallback stops the run. The grid checks apply only on observed intervals and shared support between adjacent expiries. Crossings outside that support or between grid points remain possible. This is a development comparison, with no change to the original fits.
+
+## Heston pricing
+
+The [Fourier pricer](options_lab/heston.py) integrates the difference between the Heston and Black characteristic functions on the shifted contour. The Black control uses the expected integrated variance. A tangent transformation maps 768 Gauss–Legendre nodes onto positive frequencies. With zero volatility of variance the price reduces to the deterministic integrated-variance result.
+
+```python
+from options_lab.heston import Heston
+
+model = Heston(v0=0.04, kappa=1.8, theta=0.04, xi=0.25, rho=-0.65)
+calls = model.prices(forward=100, strikes=[90, 100, 110], t=0.25, discount=0.99)
+```
+
+The [benchmark](tests/test_heston.py) compares 72 synthetic prices with QuantLib's analytic Heston engine to an absolute tolerance of 1e-7. It includes a negative Feller margin, positive and negative correlations, and expiries from seven days to one year. Quadrature accuracy needs separate checks for parameters outside the benchmark.
 
 ## Compare development years
 
