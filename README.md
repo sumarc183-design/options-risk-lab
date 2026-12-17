@@ -85,3 +85,11 @@ Run `uv run --frozen python -m options_lab.svi_pilot 2017` after the parity pilo
 The solver first tries 78 combinations of center and width. For each combination, least squares estimates the three remaining linear coefficients. The two best admissible candidates seed nonlinear refinement, with fixed initial values as a fallback. The objective minimizes squared total variance errors. A positive variance floor and bounds on the wing slopes restrict the shape. The pilot also restricts the center to ±0.12 and width to [0.0001, 0.12]. These development bounds reflect the narrow strike range. Extrapolation beyond that range is untested.
 
 The local `svi.json` includes failed optimizations, IV errors and two diagnostics based on [Gatheral and Jacquier](https://arxiv.org/abs/1204.0646). A negative density factor flags a butterfly violation. A decrease in total variance at the same k across adjacent expiries flags a calendar violation. Both checks use 201 points within observed support and a tolerance of 1e-8. Independent fits can cross. A clean grid alone gives no global guarantee.
+
+## Compare development years
+
+After running the four steps for each selected year, run
+`uv run --frozen python -m options_lab.coverage 2016 2017 2018`.
+The command checks file hashes, calibration keys, row counts, session dates and screening-rule consistency. It prints a JSON report. Save it under `local/` to keep the results private.
+
+The report compares retention on days with absolute spot moves of at least 1% against other days. Each move requires two successive scheduled sessions with observed spot prices in the same year. Retention refers to the current day's calibration sample, regardless of whether the preceding day passed the filters. This diagnostic can reveal selection bias. It does not measure hedging performance. The eventual backtest must track open positions on the full calendar, including days that failed screening.

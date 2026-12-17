@@ -2,8 +2,11 @@
 
 from datetime import timedelta
 
+import pytest
+
 from options_lab.black_scholes import European
 from options_lab.clean import clean
+from options_lab.coverage import compare
 from options_lab.ingest import EARLY, ingest, sessions
 from options_lab.pilot import run as invert
 from options_lab.svi_pilot import run as smiles
@@ -59,3 +62,9 @@ def test_synthetic_year(tmp_path):
     assert result["slices"] == 36
     assert result["failed"] == result["negative_density"] == result["negative_calendar_gap"] == 0
     assert result["adjacent_comparisons"] == 24
+    report = compare([2017], tmp_path)[0]
+    assert report["pairs"] == 396
+    assert report["retained"] == 12
+    (tmp_path / "pilot" / "2017" / "parity_iv.parquet").write_bytes(b"changed")
+    with pytest.raises(ValueError, match="Stale inputs"):
+        compare([2017], tmp_path)
