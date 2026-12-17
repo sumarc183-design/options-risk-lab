@@ -67,3 +67,11 @@ print(result.price, result.delta, option.implied_volatility(result.price))
 Rates and yield are continuously compounded. Volatility uses annual decimals. Theta measures one year of calendar time. Multiply vega and rho by 0.01 for a one percentage point change. Pricing accepts zero volatility as a limiting case. Greeks require positive volatility and time. The IV solver returns zero at the discounted intrinsic value and rejects quotes outside the pricing bounds.
 
 The [synthetic benchmark](tests/test_black_scholes.py) compares 72 cases with QuantLib for both option types, three strikes, three tenors, two rates and two volatilities. Absolute tolerances are 1e-9 for prices and Greeks, and 1e-8 for implied volatility. Finite differences and put-call parity provide separate checks.
+
+## In-sample volatility diagnostic
+
+After screening, run `uv run --frozen python -m options_lab.pilot 2017`. The output under `data/pilot/2017/` is a diagnostic of the inversion on observed quotes. The forecast study still needs an independent rate curve.
+
+For each date and expiry, regress call minus put midpoints on strike. Project the negative slope onto the feasible discount interval, then constrain the median estimate of the prepaid forward to the intersection of quote intervals. The pilot takes the out-of-the-money side at the resulting forward and inverts its midpoint using ACT/365. The vendor IV is used only for comparison.
+
+Wide spreads can make the inferred discount factor imprecise. The summary records how often the regression needed projection and the median interval width. Since the same quotes inform the forward and the fitted volatilities, this exercise cannot establish out-of-sample accuracy.

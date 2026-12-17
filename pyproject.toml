@@ -3,7 +3,11 @@ name = "options-risk-lab"
 version = "0.1.0"
 description = "SPX options pricing, dynamic hedging and market risk"
 requires-python = ">=3.12,<3.13"
-dependencies = ["duckdb>=1.4,<3", "QuantLib>=1.36,<2"]
+dependencies = [
+    "duckdb>=1.4,<3",
+    "numpy>=2,<3",
+    "QuantLib>=1.36,<2",
+]
 
 [dependency-groups]
 dev = ["pytest>=8,<10", "ruff>=0.9,<1"]

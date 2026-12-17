@@ -70,6 +70,7 @@ def clean(year: int, root: Path = ROOT) -> Path:
             source_sha256=manifest["sha256"],
             rules_sha256=digest(SQL),
             output_sha256=digest(temp / "chains.parquet"),
+            slices_sha256=digest(temp / "slices.parquet"),
             by_day=by_day,
         )
         (temp / "quality.json").write_text(
