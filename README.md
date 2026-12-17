@@ -92,6 +92,8 @@ The local `svi.json` includes failed optimizations, IV errors and two diagnostic
 
 The shape function is φ(θ) = η θ^(−γ) (1 + θ)^(γ−1). We constrain 0 < γ ≤ 1/2, η ≤ 1.4 and |ρ| ≤ 0.995. Then θφ is increasing, its derivative is at most φ, and θφ² ≤ η². Together these satisfy the sufficient conditions in [Gatheral and Jacquier, section 4](https://arxiv.org/abs/1204.0646) on the fitted maturity range. Those conditions concern the model surface, not the consistency of the observed quotes or the inferred carry.
 
+Run `uv run --frozen python -m options_lab.ssvi_pilot 2016 2017 2018` after the independent fits. Each local `ssvi.json` reports solver failures, parameter bounds, grid violations and IV errors. Baseline hashes and date/expiry keys are checked before comparison. Matched metrics use only expiry slices or consecutive pairs evaluated by both models. All-slice counts include expiries missed by the independent fits. These are in-sample diagnostics.
+
 ## Compare development years
 
 After running the four steps for each selected year, run
