@@ -1,0 +1,148 @@
+"""Convert one development year of end-of-day chains into typed Parquet."""
+
+import argparse
+import hashlib
+import json
+from datetime import date, timedelta
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+import duckdb
+import QuantLib as ql
+
+YEARS = range(2015, 2019)
+EARLY = {
+    "2015-11-27",
+    "2015-12-24",
+    "2016-11-25",
+    "2017-07-03",
+    "2017-11-24",
+    "2018-07-03",
+    "2018-11-23",
+    "2018-12-24",
+}
+ROOT = Path(__file__).resolve().parents[1] / "data"
+
+
+def sessions(year: int) -> set[date]:
+    calendar = ql.UnitedStates(ql.UnitedStates.NYSE)
+    day = date(year, 1, 1)
+    result = set()
+    while day.year == year:
+        if calendar.isBusinessDay(ql.Date(day.day, day.month, day.year)):
+            result.add(day)
+        day += timedelta(days=1)
+    return result
+
+
+def sources(root: Path, year: int) -> list[Path]:
+    if year not in YEARS:
+        raise ValueError("Development only: select 2015–2018")
+    folder = root / "raw" / f"spx_eod_{year}"
+    files = [folder / f"spx_eod_{year}{m:02d}.txt" for m in range(1, 13)]
+    for path in files:
+        if path.resolve() != path.absolute():
+            raise ValueError(f"Redirected input: {path.name}")
+        if not path.is_file():
+            raise FileNotFoundError(path.name)
+    return files
+
+
+def digest(path: Path) -> str:
+    with path.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def export(db, table: str, dest: Path) -> None:
+    db.table(table).order("quote_date, expire_date, strike").write_parquet(
+        str(dest), compression="zstd"
+    )
+    if db.read_parquet(str(dest)).count("*").fetchall() != db.table(table).count("*").fetchall():
+        raise ValueError("Parquet row count mismatch")
+
+
+def read_year(db, files: list[Path], year: int) -> dict:
+    headers = set()
+    for path in files:
+        with path.open("rb") as stream:
+            headers.add(stream.readline().strip())
+    if len(headers) != 1:
+        raise ValueError("Inconsistent monthly headers")
+    db.execute(
+        """
+        CREATE TEMP TABLE quotes AS
+        SELECT parse_filename(filename) AS source_file,
+               trim(quote_date)::DATE AS quote_date,
+               trim(quote_readtime)::TIMESTAMP AS quote_time,
+               trim(quote_unixtime)::BIGINT AS epoch_seconds,
+               trim(expire_date)::DATE AS expire_date,
+               trim(strike)::DOUBLE AS strike,
+               trim(underlying_last)::DOUBLE AS spot,
+               nullif(trim(c_bid),'')::DOUBLE AS c_bid, nullif(trim(c_ask),'')::DOUBLE AS c_ask,
+               nullif(trim(p_bid),'')::DOUBLE AS p_bid, nullif(trim(p_ask),'')::DOUBLE AS p_ask,
+               nullif(trim(c_volume),'')::DOUBLE AS c_volume,
+               nullif(trim(p_volume),'')::DOUBLE AS p_volume,
+               nullif(trim(c_iv),'')::DOUBLE AS vendor_call_iv,
+               nullif(trim(p_iv),'')::DOUBLE AS vendor_put_iv
+        FROM read_csv(?, header=true, delim=',', all_varchar=true, normalize_names=true,
+                      filename=true, strict_mode=true, union_by_name=false)
+        """,
+        [[str(path) for path in files]],
+    )
+    bad = db.execute("""
+        SELECT count(*) FROM quotes
+        WHERE quote_date IS NULL OR expire_date IS NULL OR quote_time IS NULL
+           OR epoch_seconds IS NULL OR quote_time::DATE <> quote_date
+           OR right(source_file,10) <> strftime(quote_date, '%Y%m') || '.txt'
+           OR strike IS NULL OR spot IS NULL OR NOT isfinite(strike) OR NOT isfinite(spot)
+           OR strike<=0 OR spot<=0 OR expire_date < quote_date
+    """).fetchone()[0]
+    if bad:
+        raise ValueError(f"{bad} invalid keys, timestamps or month assignments")
+    dates = db.execute("""
+        SELECT quote_date, count(*), count(distinct spot), count(distinct quote_time),
+               count(distinct epoch_seconds) FROM quotes GROUP BY quote_date ORDER BY quote_date
+    """).fetchall()
+    if any((ns, nt, ne) != (1, 1, 1) for _, _, ns, nt, ne in dates):
+        raise ValueError("Inconsistent daily spot or snapshot time")
+    observed = {row[0] for row in dates}
+    expected = sessions(year)
+    if observed - expected:
+        raise ValueError(f"Unexpected sessions: {sorted(observed - expected)}")
+    if len({day.month for day in observed}) != 12:
+        raise ValueError("A monthly file has no records")
+    db.execute("ALTER TABLE quotes ADD COLUMN early_close BOOLEAN")
+    db.execute(
+        "UPDATE quotes SET early_close = quote_date IN (SELECT unnest(?)::DATE)", [sorted(EARLY)]
+    )
+    return {
+        "year": year,
+        "rows": sum(row[1] for row in dates),
+        "sessions": len(observed),
+        "missing_sessions": [d.isoformat() for d in sorted(expected - observed)],
+        "early_closes": sorted({d.isoformat() for d in observed} & EARLY),
+    }
+
+
+def ingest(year: int, root: Path = ROOT) -> Path:
+    files = sources(root, year)
+    folder = root / "staging" / str(year)
+    folder.parent.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(dir=folder.parent) as tmp:
+        temp = Path(tmp)
+        with duckdb.connect(config={"threads": 4}) as db:
+            stats = read_year(db, files, year)
+            export(db, "quotes", temp / "quotes.parquet")
+        stats["inputs"] = {p.name: digest(p) for p in files}
+        stats["sha256"] = digest(temp / "quotes.parquet")
+        (temp / "manifest.json").write_text(json.dumps(stats, indent=2), encoding="utf-8")
+        folder.mkdir(exist_ok=True)
+        for name in ("quotes.parquet", "manifest.json"):
+            (temp / name).replace(folder / name)
+    return folder
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("year", type=int, choices=YEARS)
+    print(ingest(parser.parse_args().year))
