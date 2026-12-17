@@ -1,0 +1,55 @@
+# Market data, vendor downloads and derived datasets
+/data/
+spx_eod_*
+*optionsdx*
+*.zip
+*.7z
+*.rar
+*.gz
+*.csv
+*.tsv
+*.parquet
+*.arrow
+*.feather
+*.duckdb*
+*.db
+*.sqlite*
+*.pkl
+*.npy
+*.npz
+
+# Local research outputs and audit work
+/local/
+/artifacts/
+/reports/
+/outputs/
+*.log
+.ipynb_checkpoints/
+
+# Credentials and local settings
+.env
+.env.*
+!.env.example
+.streamlit/secrets.toml
+*.pem
+*.key
+.vscode/
+.idea/
+.vs/
+
+# Python and native builds
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+build/
+dist/
+cmake-build-*/
+*.obj
+*.pdb
+*.dll
+*.exe
+*.so
