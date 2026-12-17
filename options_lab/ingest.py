@@ -11,6 +11,8 @@ import duckdb
 import QuantLib as ql
 
 YEARS = range(2015, 2019)
+# Cboe national day of mourning. Other unexpected dates must still stop ingestion.
+CONFIRMED_CLOSURES = {date(2018, 12, 5)}
 EARLY = {
     "2015-11-27",
     "2015-12-24",
@@ -105,19 +107,24 @@ def read_year(db, files: list[Path], year: int) -> dict:
     """).fetchall()
     if any((ns, nt, ne) != (1, 1, 1) for _, _, ns, nt, ne in dates):
         raise ValueError("Inconsistent daily spot or snapshot time")
-    observed = {row[0] for row in dates}
+    excluded = {day: n for day, n, *_ in dates if day in CONFIRMED_CLOSURES}
+    observed = {row[0] for row in dates} - excluded.keys()
     expected = sessions(year)
     if observed - expected:
         raise ValueError(f"Unexpected sessions: {sorted(observed - expected)}")
     if len({day.month for day in observed}) != 12:
         raise ValueError("A monthly file has no records")
+    for day in excluded:
+        db.execute("DELETE FROM quotes WHERE quote_date = ?", [day])
     db.execute("ALTER TABLE quotes ADD COLUMN early_close BOOLEAN")
     db.execute(
         "UPDATE quotes SET early_close = quote_date IN (SELECT unnest(?)::DATE)", [sorted(EARLY)]
     )
     return {
         "year": year,
-        "rows": sum(row[1] for row in dates),
+        "raw_rows": sum(row[1] for row in dates),
+        "excluded_closures": {d.isoformat(): n for d, n in excluded.items()},
+        "rows": sum(row[1] for row in dates if row[0] in observed),
         "sessions": len(observed),
         "missing_sessions": [d.isoformat() for d in sorted(expected - observed)],
         "early_closes": sorted({d.isoformat() for d in observed} & EARLY),

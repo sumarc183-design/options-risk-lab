@@ -1,5 +1,5 @@
 import json
-from datetime import timedelta
+from datetime import date, timedelta
 
 import duckdb
 import pytest
@@ -59,3 +59,36 @@ def test_bad_month_preserves_previous_run(raw):
 def test_missing_file(tmp_path):
     with pytest.raises(FileNotFoundError, match="201701"):
         ingest(2017, tmp_path)
+
+
+def test_confirmed_closure_is_counted_but_not_exported(tmp_path):
+    folder = tmp_path / "raw" / "spx_eod_2018"
+    folder.mkdir(parents=True)
+    trading = sorted(sessions(2018))
+    for month in range(1, 13):
+        days = [next(day for day in trading if day.month == month)]
+        if month == 12:
+            days.append(date(2018, 12, 5))
+        (folder / f"spx_eod_2018{month:02d}.txt").write_text(
+            "quote_date,quote_readtime,quote_unixtime,expire_date,strike,underlying_last,"
+            "c_bid,c_ask,p_bid,p_ask,c_volume,p_volume,c_iv,p_iv\n"
+            + "".join(f"{d},{d} 16:00,1,{d},100,100,2,2.1,2,2.1,0,0,0.2,0.2\n" for d in days)
+        )
+    out = ingest(2018, tmp_path)
+    stats = json.loads((out / "manifest.json").read_text())
+    assert stats["raw_rows"] == 13
+    assert stats["rows"] == stats["sessions"] == 12
+    assert stats["excluded_closures"] == {"2018-12-05": 1}
+    assert "2018-12-05" not in stats["missing_sessions"]
+    with duckdb.connect() as db:
+        assert db.execute(
+            "SELECT count(*), countif(quote_date = '2018-12-05') FROM read_parquet(?)",
+            [str(out / "quotes.parquet")],
+        ).fetchall() == [(12, 0)]
+
+
+def test_unknown_non_session_still_fails(raw):
+    jan = sources(raw, 2017)[0]
+    jan.write_text(jan.read_text().replace("2017-01-03", "2017-01-08"))
+    with pytest.raises(ValueError, match="Unexpected sessions"):
+        ingest(2017, raw)

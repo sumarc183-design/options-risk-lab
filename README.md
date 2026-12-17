@@ -40,6 +40,8 @@ Supply twelve monthly files under `data/raw/spx_eod_YYYY/spx_eod_YYYYMM.txt`. Th
 
 The reference calendar uses QuantLib's NYSE sessions as a proxy for US market days. Early closes follow the exchange schedules for [2015–2016](https://ir.theice.com/press/news-details/2014/NYSE-Group-2016-Holiday-Calendar-and-Early-Closings/default.aspx), [2017](https://ir.theice.com/press/news-details/2016/NYSE-Group-Announces-2017-Holiday-and-Early-Closings-Calendar/default.aspx) and [2018](https://ir.theice.com/press/news-details/2017/NYSE-Group-Announces-2018-2019-and-2020-Holiday-and-Early-Closings-Calendar/default.aspx).
 
+Rows on the [Cboe closure of December 5, 2018](https://cdn.cboe.com/resources/schedule_update/2018/Cboe-to-Observe-National-Day-of-Mourning-on-Wednesday-December-5-2018.pdf) are counted in `excluded_closures` and omitted from staged quotes. Raw files stay intact. Other unexpected dates stop ingestion for investigation.
+
 ## What survives screening?
 
 The pilot keeps matched calls and puts with 7–90 calendar days remaining, strikes within 10% of spot, positive uncrossed quotes and relative spreads up to 20%. Duplicate keys, shortened sessions and third-Friday expiries are excluded. Missing volume remains unknown. These development settings may change before the 2019 freeze.
