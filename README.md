@@ -94,6 +94,14 @@ The shape function is φ(θ) = η θ^(−γ) (1 + θ)^(γ−1). We constrain 0 <
 
 Run `uv run --frozen python -m options_lab.ssvi_pilot 2016 2017 2018` after the independent fits. Each local `ssvi.json` reports solver failures, parameter bounds, grid violations and IV errors. Baseline hashes and date/expiry keys are checked before comparison. Matched metrics use only expiry slices or consecutive pairs evaluated by both models. All-slice counts include expiries missed by the independent fits. These are in-sample diagnostics.
 
+## Targeted calendar correction
+
+After both pilots, run `uv run --frozen python -m options_lab.projection 2016 2017 2018`. The output is stored separately in each year's `projected.json`.
+
+The [projection](options_lab/projection.py) changes only the constant term of each raw SVI smile. For consecutive tenors, the minimum long-minus-short total variance on 1,001 common strike coordinates defines an inequality on the difference of the two shifts. Adding the cumulative minimum gaps turns these inequalities into a monotone sequence problem. Weighted isotonic regression minimizes the sum of squared shifts in annualized variance, with weights 1/T² on total variance shifts.
+
+Verification uses 2,001 points for density and calendar checks with a tolerance of 1e-8. Missing raw fits, invalid adjusted parameters or failed verification trigger a documented fallback to joint SSVI for the entire session. A failed fallback stops the run. The grid checks apply only on observed intervals and shared support between adjacent expiries. Crossings outside that support or between grid points remain possible. This is a development comparison, with no change to the original fits.
+
 ## Compare development years
 
 After running the four steps for each selected year, run

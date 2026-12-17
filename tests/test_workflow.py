@@ -9,6 +9,7 @@ from options_lab.clean import clean
 from options_lab.coverage import compare
 from options_lab.ingest import EARLY, ingest, sessions
 from options_lab.pilot import run as invert
+from options_lab.projection import run as project
 from options_lab.ssvi_pilot import run as joint
 from options_lab.svi_pilot import run as smiles
 
@@ -68,6 +69,9 @@ def test_synthetic_year(tmp_path):
     assert surface["common_slices"] == surface["fitted_slices"] == 36
     assert surface["common_calendar_pairs"] == 24
     assert surface["calendar_crossings"] == surface["negative_density"] == 0
+    correction = project(2017, tmp_path)
+    assert correction["matched"] == 36
+    assert correction["fallback_days"] == correction["shifted"] == 0
     report = compare([2017], tmp_path)[0]
     assert report["pairs"] == 396
     assert report["retained"] == 12
