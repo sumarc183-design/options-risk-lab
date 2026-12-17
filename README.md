@@ -86,6 +86,12 @@ The solver first tries 78 combinations of center and width. For each combination
 
 The local `svi.json` includes failed optimizations, IV errors and two diagnostics based on [Gatheral and Jacquier](https://arxiv.org/abs/1204.0646). A negative density factor flags a butterfly violation. A decrease in total variance at the same k across adjacent expiries flags a calendar violation. Both checks use 201 points within observed support and a tolerance of 1e-8. Independent fits can cross. A clean grid alone gives no global guarantee.
 
+## Joint SSVI benchmark
+
+[The joint model](options_lab/ssvi.py) fits a single surface per session with an increasing term structure of at-the-money total variance θ. It interpolates θ linearly between observed expiries and rejects extrapolation. Each expiry contributes its mean squared IV error, regardless of strike count.
+
+The shape function is φ(θ) = η θ^(−γ) (1 + θ)^(γ−1). We constrain 0 < γ ≤ 1/2, η ≤ 1.4 and |ρ| ≤ 0.995. Then θφ is increasing, its derivative is at most φ, and θφ² ≤ η². Together these satisfy the sufficient conditions in [Gatheral and Jacquier, section 4](https://arxiv.org/abs/1204.0646) on the fitted maturity range. Those conditions concern the model surface, not the consistency of the observed quotes or the inferred carry.
+
 ## Compare development years
 
 After running the four steps for each selected year, run
