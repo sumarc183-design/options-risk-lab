@@ -126,7 +126,8 @@ def select(rows):
     return result
 
 
-def run(year, root=ROOT):
+def monthly_quotes(year, root=ROOT):
+    """Use exactly the same development snapshots for calibration and validation."""
     if year not in YEARS:
         raise ValueError("Development only: select 2015–2018")
     folder = root / "pilot" / str(year)
@@ -152,6 +153,12 @@ def run(year, root=ROOT):
     groups = {}
     for day, *row in rows:
         groups.setdefault(str(day), []).append(row)
+    return groups, source
+
+
+def run(year, root=ROOT):
+    groups, source = monthly_quotes(year, root)
+    folder = root / "pilot" / str(year)
     results = {}
     for day, quotes in groups.items():
         try:

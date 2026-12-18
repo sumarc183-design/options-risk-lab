@@ -146,6 +146,14 @@ Variance transitions match conditional CIR moments, using a quadratic Gaussian d
 
 The native engine shares paths across strikes. Its standard errors measure sampling noise per contract and exclude discretization bias and calibration uncertainty. The same seed reproduces a run on the same toolchain. Standard library Gaussian generators can differ across platforms. Native tests skip when the extension has not been built.
 
+## Reproduce the Monte Carlo comparison
+
+Build the extension, then run `uv run --frozen python -m options_lab.mc_benchmark 2016 2017 2018 --workers 4` after the monthly calibrations. The command checks input hashes, dates, maturities and contract counts. It prices the same normalized calls used by the calibration and uses that fit's highest integration order as a reference. This comparison measures numerical pricing error conditional on fixed parameters. It cannot establish agreement with future market prices.
+
+The default grids have 16 and 64 steps, each with 32,768 paths per expiry and distinct deterministic seeds. The timer includes simulation and payoff statistics after warm-up. It excludes data loading, Fourier pricing and follow-up diagnostics. Throughput counts each path once per expiry, even when it prices several strikes.
+
+Local `data/pilot/YYYY/mc.json` files retain per-strike errors, standard errors, forward diagnostics and timings. The 95% intervals use 1.96 sampling standard errors. Strikes sharing paths are correlated. For each strike exceeding four standard errors on the coarsest grid, the benchmark runs 20 additional replications per grid and one finer grid with twice as many steps. That follow-up is exploratory because it selects strikes with large initial errors.
+
 ## Compare development years
 
 After running the four steps for each selected year, run
