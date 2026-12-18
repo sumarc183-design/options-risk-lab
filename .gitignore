@@ -53,3 +53,4 @@ cmake-build-*/
 *.dll
 *.exe
 *.so
+*.pyd

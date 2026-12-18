@@ -123,6 +123,29 @@ The [calibrator](options_lab/heston_fit.py) converts puts to calls by parity and
 
 The first fit uses 384 integration nodes. If repricing changes a normalized premium by at least 1e-6, both starts are rerun with 768 and, if needed, 1,536 nodes. Each local `heston.json` retains integration checks, optimization failures, parameter bounds and the Feller margin. This small, in-sample exercise tests numerical feasibility. It cannot establish pricing or hedging performance on future dates.
 
+## Native Heston Monte Carlo
+
+The optional [C++20 module](cpp/qe.cpp) uses the quadratic-exponential scheme with martingale correction (QE-M). See [Andersen's simulation method](https://doi.org/10.21314/JCF.2008.189). Build from the project root with CMake 3.20 or newer and a C++20 compiler. The Release build installs only the extension into the checkout. Rebuild after changing the C++ source or switching Python environments.
+
+```sh
+uv sync --locked
+uv run --frozen python -m options_lab.build_native
+uv run --frozen pytest -q
+```
+
+```python
+from options_lab.heston import Heston
+from options_lab.monte_carlo import simulate
+
+model = Heston(v0=0.03, kappa=1.2, theta=0.06, xi=0.65, rho=-0.8)
+estimate = simulate(model, 100, [95, 100, 105], 0.25, 0.99, paths=32768, steps=96, seed=1729)
+print(estimate.prices, estimate.errors, estimate.mean_ratio)
+```
+
+Variance transitions match conditional CIR moments, using a quadratic Gaussian draw for ψ ≤ 1.5 and a mixture of zero and an exponential draw above that threshold. Each step normalizes the conditional forward by its exponential moment. The independent stock shock is integrated analytically given the variance path. The out-of-the-money side is sampled and put-call parity supplies the other side. Zero volatility of variance uses the exact integrated variance.
+
+The native engine shares paths across strikes. Its standard errors measure sampling noise per contract and exclude discretization bias and calibration uncertainty. The same seed reproduces a run on the same toolchain. Standard library Gaussian generators can differ across platforms. Native tests skip when the extension has not been built.
+
 ## Compare development years
 
 After running the four steps for each selected year, run

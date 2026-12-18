@@ -1,0 +1,13 @@
+cmake_minimum_required(VERSION 3.20)
+project(options_lab LANGUAGES CXX)
+
+find_package(Python 3.12 REQUIRED COMPONENTS Interpreter Development.Module)
+find_package(pybind11 CONFIG REQUIRED)
+pybind11_add_module(_qe MODULE NO_EXTRAS qe.cpp)
+target_compile_features(_qe PRIVATE cxx_std_20)
+if(MSVC)
+    target_compile_options(_qe PRIVATE /W4 /fp:precise)
+else()
+    target_compile_options(_qe PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+install(TARGETS _qe LIBRARY DESTINATION options_lab RUNTIME DESTINATION options_lab)
