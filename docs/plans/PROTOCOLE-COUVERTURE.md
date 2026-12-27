@@ -17,7 +17,10 @@ Les autres comparaisons sont secondaires et présentées comme telles.
 - Chaînes filtrées de `data/processed/YYYY/chains.parquet` pour choisir les contrats et calibrer les modèles.
 - Cotations brutes du contrat détenu pour l'évaluer chaque jour, qu'il passe ou non les filtres ce jour-là. Sinon, on ne garderait que les jours faciles, ce qui créerait un biais de sélection.
 - Calendrier complet des séances. Les séances écourtées et la fermeture du 5 décembre 2018 ne donnent pas de rééquilibrage : le résultat est reporté à la séance suivante.
-- Taux sans risque : courbe quotidienne des taux du Trésor américain, interpolée à la maturité de chaque option. La source exacte et sa licence restent à vérifier avant le code.
+- Taux sans risque : courbe quotidienne des taux du Trésor américain (*Daily Treasury Par Yield Curve Rates*), téléchargée par `python -m options_lab.rates 2015 2016 2017 2018 2019`. Œuvre du gouvernement fédéral, donc dans le domaine public. On garde les échéances d'un an au plus : 1, 2, 3, 4 et 6 mois et 1 an selon les années.
+  - Interpolation linéaire en jours calendaires à la maturité de chaque option, taux tenu constant hors des échéances cotées.
+  - Les taux des bons sont des rendements équivalents obligataires : actualisation D = 1 / (1 + y × τ). Le taux continu qui en découle sert aussi aux intérêts de la trésorerie.
+  - Un jour sans courbe (marché obligataire fermé, la Bourse ouverte) prend la dernière courbe connue, au plus 5 jours plus tôt.
 - Relevé à 16 h : l'indice clôture à 16 h, mais les options SPX se négocient jusqu'à 16 h 15. Ce petit décalage horaire est une limite à écrire, pas à corriger.
 
 ## 3. Positions
