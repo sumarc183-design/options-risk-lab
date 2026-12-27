@@ -33,7 +33,7 @@ Chaque séance de la période, on ouvre trois positions vendeuses d'un contrat :
 | Straddle vendu | Call et put au strike le plus proche de F |
 | Call vendu | Call dont le strike est le plus proche de 1,03 × F |
 
-- **F** est le forward de l'échéance, déduit de la parité call-put par le pipeline existant.
+- **F** est le forward de l'échéance, déduit de la parité call-put par le pipeline existant, le jour de l'entrée.
 - **Échéance** : la plus proche de 30 jours calendaires, entre 25 et 35 jours. Sans échéance dans cet intervalle, aucune position n'est ouverte ce jour-là, et ce cas est compté.
 - **Entrée** : le contrat doit passer les filtres du pipeline le jour de l'entrée.
 - **Strike** : le plus proche de la cible ; à égalité, le plus bas. Si aucun strike ne tombe à moins de 0,5 % de la cible, la position n'est pas ouverte, et ce cas est compté.
@@ -44,6 +44,7 @@ Chaque séance de la période, on ouvre trois positions vendeuses d'un contrat :
 ## 4. Couverture
 
 - **Instrument** : un contrat forward synthétique sur l'indice, de même échéance que l'option. Son gain sur une séance vaut Δ × (F(t+1) − F(t)), sans dividende à estimer. C'est une approximation des futures sur l'indice, faute de données de futures.
+- **Forward quotidien** (`options_lab/forwards.py`) : la tranche détenue ne passe pas toujours les filtres, et la parité du pipeline n'a alors pas de forward. Chaque séance, F = K + (C − P) / D est calculé sur les cotations brutes, avec D tiré de la courbe du Trésor. On prend la médiane sur les 6 strikes les plus proches de l'indice dont le call et le put ont un bid positif, un ask au moins égal au bid et une fourchette d'au plus 20 % du milieu. Il faut au moins 3 strikes, sinon le calcul s'arrête. Près de la monnaie, C − P est petit : une erreur sur D change à peine F.
 - **Rééquilibrage** : chaque séance, au relevé de 16 h. En sensibilité : toutes les 5 séances.
 - **Coût du forward** : 1 point de base du nominal échangé, |variation de Δ| × F. En sensibilité : 0 et 5 points de base.
 - **Coût de l'option** : vente au bid à l'entrée, rachat au ask à la sortie. Un calcul au milieu de fourchette (mid) est aussi publié, pour séparer l'erreur du modèle du coût de la fourchette.
@@ -105,6 +106,7 @@ Les positions, coûts, modèles et mesures ci-dessus ne changent pas entre 2015 
 ## 10. Limites à écrire
 
 - Le forward synthétique remplace des futures réels. Le coût du forward est une hypothèse, testée en sensibilité.
+- Le taux du Trésor est en dessous du taux implicite de la parité des options SPX (écart médian de 81 points de base sur 2015–2018). L'effet sur le forward est minime ; sur les intérêts de la trésorerie, il reste petit sur un mois.
 - Un relevé par jour : le moteur ne voit pas les mouvements pendant la séance.
 - Une seule taille de position : l'impact de marché des grosses positions n'est pas étudié.
 - Le résultat peut être un « non » : c'est ce que montrent plusieurs travaux connus, comme Bakshi, Cao et Chen (1997).
