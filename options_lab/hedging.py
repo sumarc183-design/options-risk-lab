@@ -44,19 +44,26 @@ def heston_deltas(
 ):
     """Return the forward delta at fixed variance and the minimum-variance delta.
 
+    `strike` may be a vector of strikes of one expiry; the result is then two arrays.
+
     Under dF = sqrt(v) F dW and dv = ... + xi sqrt(v) dZ with corr(dW, dZ) = rho,
     the local hedge ratio Cov(dV, dF) / Var(dF) equals V_F + rho * xi * V_v / F.
     """
 
+    strikes = np.atleast_1d(np.asarray(strike, dtype=float))
+
     def price(m, f):
-        return m.prices(f, [strike], t, discount, side=side, order=order)[0]
+        return m.prices(f, strikes, t, discount, side=side, order=order)
 
     df = forward * bump
     delta = (price(model, forward + df) - price(model, forward - df)) / (2 * df)
     dv = model.v0 * 1e-3
     up, down = replace(model, v0=model.v0 + dv), replace(model, v0=model.v0 - dv)
     vega_v = (price(up, forward) - price(down, forward)) / (2 * dv)
-    return float(delta), float(delta + model.rho * model.xi * vega_v / forward)
+    minimum = delta + model.rho * model.xi * vega_v / forward
+    if np.ndim(strike) == 0:
+        return float(delta[0]), float(minimum[0])
+    return delta, minimum
 
 
 @dataclass(frozen=True)

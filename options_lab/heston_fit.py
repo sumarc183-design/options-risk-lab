@@ -14,6 +14,7 @@ from .ingest import ROOT, YEARS, digest
 
 LOW = np.array([0.001, 0.1, 0.001, 0.02, -0.98])
 HIGH = np.array([0.5, 12, 0.5, 1.5, 0.8])
+STARTS = ([0.02, 1.5, 0.04, 0.35, -0.6], [0.06, 5, 0.02, 0.8, -0.8])
 
 
 @dataclass(frozen=True)
@@ -24,8 +25,11 @@ class Chain:
     vegas: np.ndarray
 
 
-def fit(chains):
-    """Fit normalized prices with a floor on the Black vega denominator."""
+def fit(chains, starts=STARTS):
+    """Fit normalized prices with a floor on the Black vega denominator.
+
+    `starts` lists initial parameter vectors; a warm start is clipped inside the bounds.
+    """
     if len(chains) < 3 or len({c.t for c in chains}) != len(chains):
         raise ValueError("Need distinct maturities")
     for chain in chains:
@@ -58,7 +62,8 @@ def fit(chains):
             ]
         )
 
-    starts = ([0.02, 1.5, 0.04, 0.35, -0.6], [0.06, 5, 0.02, 0.8, -0.8])
+    margin = 1e-6 * (HIGH - LOW)
+    starts = [np.clip(np.asarray(x, dtype=float), LOW + margin, HIGH - margin) for x in starts]
     history = []
     for order, reference in ((384, 1536), (768, 1536), (1536, 2048)):
         results = [

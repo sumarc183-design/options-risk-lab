@@ -64,6 +64,8 @@ Chaque modèle est calibré au jour t avec les seules données du jour t.
 
 M4 tient compte du fait que la variance bouge quand l'indice bouge : sous Heston, la corrélation ρ et la volatilité de la variance ξ donnent ce terme supplémentaire.
 
+**Volatilités de M1 et M2** (`options_lab/deltas.py`) : elles viennent des smiles SVI du jour. Si la tranche détenue n'a pas passé les filtres, sa variance totale est interpolée linéairement en maturité entre les deux smiles voisins, au même log-moneyness ; hors des maturités du jour, on garde la volatilité du smile le plus proche. Une séance sans chaîne filtrée ne donne aucun delta : la couverture n'est pas rééquilibrée ce jour-là. Ces cas sont comptés.
+
 **Calibration quotidienne de Heston** : le calibrateur existant part des paramètres de la veille et d'un point de départ fixe. Si l'optimisation échoue, touche une borne ou dépasse un seuil d'erreur fixé sur 2015–2018, on garde les paramètres de la dernière calibration valide, et le jour est marqué. Échecs et reprises sont publiés par année.
 
 ## 6. Mesures
