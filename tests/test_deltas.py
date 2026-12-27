@@ -42,7 +42,7 @@ def test_strike_vol_sources():
     assert source == "flat" and vol == pytest.approx(0.1, rel=1e-6)
 
 
-def test_validate_keeps_last_valid_parameters():
+def test_validate_uses_bound_fits_and_keeps_last_valid_otherwise():
     base = dict(
         v0=0.04,
         kappa=2.0,
@@ -64,12 +64,13 @@ def test_validate_keeps_last_valid_parameters():
     used = deltas.validate(records, limit=5.0)
     assert [used[i][1] for i in range(1, 6)] == [
         "ok",
-        "near_bound",
+        "bound",
         "failed",
         "high_error",
         "integration",
     ]
-    assert all(used[i][0].v0 == 0.04 for i in range(1, 6))
+    assert used[1][0].v0 == 0.04
+    assert all(used[i][0].v0 == 0.09 for i in range(2, 6))  # a fit at a bound is used
     assert deltas.validate([{**base, "quote_date": 1, "error": "x"}])[1] == (None, "failed")
 
 

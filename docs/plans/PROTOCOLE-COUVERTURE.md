@@ -66,7 +66,9 @@ M4 tient compte du fait que la variance bouge quand l'indice bouge : sous Heston
 
 **Volatilités de M1 et M2** (`options_lab/deltas.py`) : elles viennent des smiles SVI du jour. Si la tranche détenue n'a pas passé les filtres, sa variance totale est interpolée linéairement en maturité entre les deux smiles voisins, au même log-moneyness ; hors des maturités du jour, on garde la volatilité du smile le plus proche. Une séance sans chaîne filtrée ne donne aucun delta : la couverture n'est pas rééquilibrée ce jour-là. Ces cas sont comptés.
 
-**Calibration quotidienne de Heston** : le calibrateur existant part des paramètres de la veille et d'un point de départ fixe. Si l'optimisation échoue, touche une borne ou dépasse un seuil d'erreur fixé sur 2015–2018, on garde les paramètres de la dernière calibration valide, et le jour est marqué. Échecs et reprises sont publiés par année.
+**Calibration quotidienne de Heston** : le calibrateur existant part des paramètres de la veille et des deux points de départ fixes. Si l'optimisation échoue, rate le contrôle d'intégration ou dépasse 15 points de base d'erreur (proche du 99e centile de 2015–2018, 14 points de base), on garde les paramètres de la dernière calibration valide, et le jour est marqué. Échecs et reprises sont publiés par année.
+
+Une calibration qui touche une borne reste utilisée : les bornes font partie du modèle (vitesse de retour au plus 12, volatilité de la variance au plus 1,5), et c'est le meilleur ajustement possible dans ces limites. Ces jours sont comptés et publiés. Règle modifiée le 27 décembre 2026, avant tout résultat de couverture : sur 2015–2018, 42 % des jours touchent une borne, et l'ancienne règle aurait fait tourner Heston avec des paramètres périmés près d'un jour sur deux. Les bornes ne sont pas élargies : Heston irait chercher une dynamique encore plus extrême.
 
 ## 6. Mesures
 

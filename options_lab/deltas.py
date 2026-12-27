@@ -12,8 +12,9 @@ smiles at the same log-moneyness, or the nearest smile's volatility is held flat
 A session without a screened chain gets no delta ("no_chain"): the hedge is not reset.
 
 Heston is calibrated each day with the monthly pilot's method, starting from the previous
-day's fit and from the two fixed starts. A day whose fit fails, touches a bound, misses
-the integration check or exceeds RMSE_LIMIT keeps the last valid parameters and is flagged.
+day's fit and from the two fixed starts. A day whose fit fails, misses the integration
+check or exceeds RMSE_LIMIT keeps the last valid parameters and is flagged. A fit at a
+bound is the best fit of the bounded model: it is used and flagged "bound".
 """
 
 import argparse
@@ -34,7 +35,7 @@ from .ingest import ROOT, YEARS, digest
 from .svi import Smile
 
 TENOR = 30 / 365
-RMSE_LIMIT = None  # basis points of the forward; set from the 2015–2018 distribution
+RMSE_LIMIT = 15.0  # basis points of the forward, near the 2015–2018 99th percentile (14)
 ORDER = 384
 FIELDS = ("v0", "kappa", "theta", "xi", "rho")
 
@@ -148,14 +149,12 @@ def validate(records, limit=RMSE_LIMIT) -> dict:
     for r in records:
         if r["error"]:
             status = "failed"
-        elif r["near_bound"]:
-            status = "near_bound"
         elif not r["integration_ok"]:
             status = "integration"
         elif limit is not None and r["rmse_bps"] > limit:
             status = "high_error"
         else:
-            status = "ok"
+            status = "bound" if r["near_bound"] else "ok"
             last = Heston(*(r[f] for f in FIELDS))
         used[r["quote_date"]] = (last, status)
     return used
