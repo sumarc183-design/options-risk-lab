@@ -82,3 +82,7 @@ The same as in the hedging protocol: 2015–2018 for development and numerical s
 3. Two factors: index and 30-day at-the-money volatility, with a parallel shift of the smile.
 4. FHS with GARCH(1,1) on 500 sessions, and Monte Carlo with a Student-t (5 degrees of freedom) and an EWMA covariance.
 5. Kupiec, Christoffersen and Acerbi–Székely Z2 tests at the 5% level.
+
+## 11. Addition of 28 December 2026, before any run on 2019
+
+A P&L attribution diagnostic in the spirit of the FRTB test is added after the first development run. For each book and hedge, the realised daily P&L is compared with the P&L that the two factors explain under full revaluation, using the factors observed that day: Spearman rank correlation, Kolmogorov–Smirnov distance, Pearson correlation, the RMSE of the unexplained part and both standard deviations. It is reported as a diagnostic only, with no pass or fail rule and no change to the forecasts or the backtests.
