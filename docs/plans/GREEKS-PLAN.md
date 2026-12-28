@@ -70,3 +70,9 @@ On the 60 monthly snapshots of 2015–2019, for each of the five exotics:
 2. A hand-written adjoint in C++, for local volatility and frozen-leverage LSV; full re-calibration Greeks by bump only.
 3. The benchmark of section 4: three dates, with the PDE and 20-million-path references.
 4. Greeks model risk on the 60 monthly snapshots, with the vega bucketed by SSVI maturity.
+
+## 9. Changes made during the work
+
+- **Kernel (task 1).** The smooth estimator lives in a new per-path kernel (`cpp/greeks/`, one product per run), not in the step 8 engine. Conditioning the autocall paths on "not called" changes their distribution, so they cannot be shared with the other products; one product per run is also the natural unit for one adjoint sweep. The step 8 engine is unchanged.
+- **Autocall smoothing (task 1).** Vibrato as validated, a likelihood ratio on the last step, needs inner samples of that step. At the intermediate observation dates the path continues after the step, so each inner sample would need its own continuation path. The smooth estimator therefore uses the standard conditional form of the same idea: one-step survival (Glasserman–Staum) at the intermediate dates, and the last step integrated in closed form at maturity. Vibrato is kept as a Greek estimator on the raw payoff, at the final observation, in task 2.
+- **Check.** On 2017-06-01, mix 0.5, with common random numbers, the smooth finite-difference delta converges as the bump shrinks from 1e-3 to 1e-5: −0.459, −0.464, −0.463 on the down-and-in put, and 0.430, 0.427, 0.427 on the autocall principal. The raw delta degenerates: −0.450, −0.455, −0.334, and 0.406, 0.285, 0.491.

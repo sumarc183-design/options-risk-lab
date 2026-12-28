@@ -1,0 +1,13 @@
+cmake_minimum_required(VERSION 3.20)
+project(options_lab_greeks LANGUAGES CXX)
+
+find_package(Python 3.12 REQUIRED COMPONENTS Interpreter Development.Module)
+find_package(pybind11 CONFIG REQUIRED)
+pybind11_add_module(_greeks MODULE NO_EXTRAS greeks.cpp)
+target_compile_features(_greeks PRIVATE cxx_std_20)
+if(MSVC)
+    target_compile_options(_greeks PRIVATE /W4 /fp:precise /O2)
+else()
+    target_compile_options(_greeks PRIVATE -Wall -Wextra -Wpedantic -O3)
+endif()
+install(TARGETS _greeks LIBRARY DESTINATION options_lab RUNTIME DESTINATION options_lab)
