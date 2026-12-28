@@ -130,7 +130,8 @@ constexpr double kVarianceFloor = 0.01;  // so L <= 10 sigma_loc / sqrt(mean V)
 // from the particles themselves and returned; otherwise `leverage` (n x m) is used.
 Result run(const Heston& h, const Grid& g, const std::vector<double>& fwd_ratio,
            const std::vector<double>& discount, const Products& p, int paths, std::uint64_t seed,
-           bool calibrate, const std::vector<double>& leverage, double bandwidth, int scheme) {
+           bool calibrate, const std::vector<double>& leverage, double bandwidth, int scheme,
+           double x_start0) {
     check(h, g);
     const std::size_t n = g.times.size() - 1, m = static_cast<std::size_t>(g.nodes);
     if (fwd_ratio.size() != n + 1 || discount.size() != n + 1)
@@ -142,7 +143,7 @@ Result run(const Heston& h, const Grid& g, const std::vector<double>& fwd_ratio,
     std::normal_distribution<double> gauss;
     std::uniform_real_distribution<double> uniform(0.0, 1.0);
     const auto np = static_cast<std::size_t>(paths);
-    std::vector<double> x(np, 0.0), v(np, h.v0);
+    std::vector<double> x(np, x_start0), v(np, h.v0);  // x0 = log of a spot bump
     std::vector<double> lev_now(np), x_start(np, 0.0);
     std::vector<char> dip_hit(np, 0), uoc_hit(np, 0), dnt_hit(np, 0), alive(np, 1);
     std::vector<double> ac_paid(np, 0.0), ac_count(np, 0.0);
@@ -370,6 +371,6 @@ PYBIND11_MODULE(_lsv, m) {
     m.def("run", &run, py::arg("heston"), py::arg("grid"), py::arg("fwd_ratio"),
           py::arg("discount"), py::arg("products"), py::arg("paths"), py::arg("seed"),
           py::arg("calibrate"), py::arg("leverage"), py::arg("bandwidth") = 1.5,
-          py::arg("scheme") = 0,
+          py::arg("scheme") = 0, py::arg("x0") = 0.0,
           py::call_guard<py::gil_scoped_release>());
 }

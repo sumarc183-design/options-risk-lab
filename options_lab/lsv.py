@@ -114,13 +114,15 @@ def calibrate(model, h: Heston, mix: float, spec: Spec, paths=100_000, seed=1,
 
 
 def price(model, h: Heston, mix: float, spec: Spec, leverage: np.ndarray, paths=200_000,
-          seed=2, max_step=MAX_STEP, scheme=EULER, nodes=NODES):  # fmt: skip
+          seed=2, max_step=MAX_STEP, scheme=EULER, nodes=NODES, x0=0.0):  # fmt: skip
+    """Reprice with a fixed leverage. x0 = log(1 + h) starts the paths at a spot bumped by h,
+    the leverage staying a function of the unbumped log-moneyness (used for the SSR)."""
     grid, ratio, disc, p, n = _setup(model, spec, max_step, nodes)
     if leverage.shape != (n, nodes):
         raise ValueError("Leverage grid does not match the time grid")
     lev = leverage.ravel().tolist()
     return _lsv.run(engine_heston(h, mix), grid, ratio, disc, p, paths, seed, False, lev, 1.5,
-                    scheme)  # fmt: skip
+                    scheme, x0)  # fmt: skip
 
 
 def vanilla_prices(model: SSVIModel, spec: Spec, result) -> list[np.ndarray]:
