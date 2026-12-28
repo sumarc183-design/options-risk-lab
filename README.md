@@ -4,14 +4,18 @@ Does a stochastic volatility model improve the pricing and hedging of SPX option
 
 This study will compare Black–Scholes with a single daily volatility, Black–Scholes with an SVI volatility smile, and Heston. The key test is whether a better fit to today's quotes also reduces subsequent hedging losses. All three models will face the same contracts, observation times and trading costs.
 
-**Status** — Complete through the single run on the 2020–2023 test period. Results are in the [research report](docs/REPORT.md) and an interactive demo.
+**Status** — Complete through the single run on the 2020–2023 test period. Results are in the [research report](docs/REPORT.md) and an interactive demo. Extension, step 8: local volatility, particle-calibrated local-stochastic volatility (C++ Monte Carlo, PDE), model risk on exotics and the skew stickiness ratio — [exotics report](docs/EXOTICS-REPORT.md), [plan](docs/plans/EXOTICS-PLAN.md).
 
-**Demo** — `uv sync`, then `uv run --frozen streamlit run app/streamlit_app.py`. Tabs: overview, hedging by model, period, year and setting; out-of-sample valuation; VaR forecasts against realised losses with backtests and stress tests; daily Heston parameters; a Black–Scholes and Heston pricer with the implied smile. The demo reads only `app/bundle.json` (aggregate results and model outputs, no vendor quotes), rebuilt from the frozen runs by `uv run --frozen python -m app.export`.
+**Demo** — `uv sync`, then `uv run --frozen streamlit run app/streamlit_app.py`. Tabs: overview, hedging by model, period, year and setting; out-of-sample valuation; VaR forecasts against realised losses with backtests and stress tests; daily Heston parameters; exotic prices across models and the skew stickiness ratio; a Black–Scholes and Heston pricer with the implied smile. The demo reads only `app/bundle.json` (aggregate results and model outputs, no vendor quotes), rebuilt from the frozen runs by `uv run --frozen python -m app.export`.
 
 **Results in brief (test 2020–2023, frozen protocol).**
 - Hedging: the Heston minimum-variance delta lowers the P&L RMSE of short straddles against the smile-adjusted Black–Scholes delta by 14.6 bp, but the 95% block-bootstrap interval [−29.6, +5.5] includes zero, as in development and validation: the main hypothesis is not confirmed.
 - Valuation: the SVI smile frozen at fixed strike prices the next day's options with an RMSE of 7.1 bp of the forward, against 13.5 bp for daily-calibrated Heston.
 - Risk: one-day VaR by filtered historical simulation has correct coverage on 2015–2019 but is too conservative on 2020–2023; an exploratory decomposition traces most of it to the parallel smile shift used in revaluation.
+
+**Step 8 in brief (exotics and model risk, 2015–2019 snapshots).**
+- Models that reprice the same vanilla surface within a few bp disagree on exotics: median spread 27 bp of spot on a 1-year down-and-in put, 27 bp on a forward-start call, 1.2 points a year on the fair coupon of a 1-year autocall.
+- Realised skew stickiness ratio 1.45 [1.35, 1.58]; under the rule fixed in advance no model passes (Heston 2.05, local volatility 2.34, LSV 2.44–2.92).
 
 ## Study design
 
