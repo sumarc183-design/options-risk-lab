@@ -19,6 +19,19 @@ YEARS = DEVELOPMENT  # modules outside the hedging study stay on development dat
 PIPELINE = range(DEVELOPMENT.start, TEST.stop)  # years the data pipeline may process
 # Cboe national day of mourning. Other unexpected dates must still stop ingestion.
 CONFIRMED_CLOSURES = {date(2018, 12, 5)}
+# Vendor snapshots dated on the 2022 exchange holidays: the index sits at the previous close
+# and no session took place. Counted and dropped like a closure; any other date still stops.
+HOLIDAY_SNAPSHOTS = {
+    date(2022, 1, 17),
+    date(2022, 2, 21),
+    date(2022, 4, 15),
+    date(2022, 5, 30),
+    date(2022, 6, 20),
+    date(2022, 7, 4),
+    date(2022, 9, 5),
+    date(2022, 11, 24),
+    date(2022, 12, 26),
+}
 EARLY = {
     "2015-11-27",
     "2015-12-24",
@@ -165,7 +178,7 @@ def read_year(db, files: list[Path], year: int) -> dict:
     """).fetchall()
     if any((ns, nt, ne) != (1, 1, 1) for _, _, ns, nt, ne in dates):
         raise ValueError("Inconsistent daily spot or snapshot time")
-    excluded = {day: n for day, n, *_ in dates if day in CONFIRMED_CLOSURES}
+    excluded = {day: n for day, n, *_ in dates if day in CONFIRMED_CLOSURES | HOLIDAY_SNAPSHOTS}
     observed = {row[0] for row in dates} - excluded.keys()
     expected = sessions(year)
     if observed - expected:
@@ -182,7 +195,12 @@ def read_year(db, files: list[Path], year: int) -> dict:
     return {
         "year": year,
         "raw_rows": sum(row[1] for row in dates),
-        "excluded_closures": {d.isoformat(): n for d, n in excluded.items()},
+        "excluded_closures": {
+            d.isoformat(): n for d, n in excluded.items() if d in CONFIRMED_CLOSURES
+        },
+        "excluded_holiday_snapshots": {
+            d.isoformat(): n for d, n in excluded.items() if d in HOLIDAY_SNAPSHOTS
+        },
         "rows": sum(row[1] for row in dates if row[0] in observed) - dropped,
         "sessions": len(observed),
         "missing_sessions": [d.isoformat() for d in sorted(expected - observed)],

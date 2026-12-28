@@ -95,3 +95,5 @@ This protocol, the [risk protocol](RISK-PROTOCOL.md) and the code are frozen tog
 The code enforces it: the test years 2020–2023 open only while every frozen file matches its fingerprint (`options_lab/freeze.py`, checked by `period()` in `ingest.py`). New files, such as reports or the demo, may be added; changing a frozen file closes the test period.
 
 If a bug is found during the test run, the fix is logged here with its date, a new freeze is written, and every result affected by the fix is reported both before and after it and flagged as exploratory. Nothing else may change.
+
+Fixes made during the test run are logged in the [hedging protocol](HEDGING-PROTOCOL.md#joint-freeze-of-28-december-2026); they apply to both.

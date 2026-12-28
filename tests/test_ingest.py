@@ -139,3 +139,29 @@ def test_test_years_open_only_under_the_freeze(tmp_path, monkeypatch):
     monkeypatch.setattr(freeze, "check", lambda: {})
     assert period([2020, 2023]) == "test"
     assert hedging_folder(Path("d"), [2022]) == Path("d") / "hedging" / "test"
+
+
+def test_vendor_holiday_snapshots_are_counted_but_not_exported(tmp_path, monkeypatch):
+    monkeypatch.setattr(freeze, "check", lambda: {})
+    folder = tmp_path / "raw" / "spx_eod_2022"
+    folder.mkdir(parents=True)
+    trading = sorted(sessions(2022))
+    for month in range(1, 13):
+        days = [next(day for day in trading if day.month == month)]
+        if month == 1:
+            days.append(date(2022, 1, 17))  # Martin Luther King Jr. Day
+        (folder / f"spx_eod_2022{month:02d}.txt").write_text(
+            "quote_date,quote_readtime,quote_unixtime,expire_date,strike,underlying_last,"
+            "c_bid,c_ask,p_bid,p_ask,c_volume,p_volume,c_iv,p_iv\n"
+            + "".join(f"{d},{d} 16:00,1,{d},100,100,2,2.1,2,2.1,0,0,0.2,0.2\n" for d in days)
+        )
+    stats = json.loads((ingest(2022, tmp_path) / "manifest.json").read_text())
+    assert stats["rows"] == stats["sessions"] == 12
+    assert stats["excluded_holiday_snapshots"] == {"2022-01-17": 1}
+    assert stats["excluded_closures"] == {}
+    (folder / "spx_eod_202202.txt").write_text(
+        (folder / "spx_eod_202202.txt").read_text()
+        + "2022-02-19,2022-02-19 16:00,1,2022-02-19,100,100,2,2.1,2,2.1,0,0,0.2,0.2\n"
+    )
+    with pytest.raises(ValueError, match="Unexpected sessions"):
+        ingest(2022, tmp_path)
