@@ -5,6 +5,8 @@ Each model uses only the data of day t:
 - M2: Black with the SVI volatility at the option's strike (sticky strike).
 - M3: Heston dV/dF at fixed variance.
 - M4: Heston minimum-variance delta, M3 + rho * xi * dV/dv / F.
+Each row also keeps the M2 Black value, gamma and vega: step 6 uses the Greeks, and the
+backtest values a position from them when its exit has no valid quote.
 
 SVI smiles come from the pilot (svi.json). When the held expiry was screened out, its
 total variance is interpolated linearly in maturity between the day's neighbouring
@@ -22,11 +24,12 @@ import json
 import time
 from bisect import bisect_left
 from collections import defaultdict
-from math import log, sqrt
+from math import exp, log, pi, sqrt
 from pathlib import Path
 
 import duckdb
 import numpy as np
+from scipy.special import ndtr
 
 from . import heston_fit
 from .hedging import black_delta, heston_deltas
@@ -193,6 +196,9 @@ def compute(contracts, smiles, models) -> list[tuple]:
                     nan,
                     nan,
                     "no_chain",
+                    nan,
+                    nan,
+                    nan,
                 )
                 for k in strikes
             )
@@ -225,15 +231,32 @@ def compute(contracts, smiles, models) -> list[tuple]:
                     float(m3[i]),
                     float(m4[i]),
                     status,
+                    *black_greeks(side, forward, strike, t, discount, vol2),
                 )
             )
     return out
 
 
+def black_greeks(side, forward, strike, t, discount, vol):
+    """Black value, forward gamma d2V/dF2 and vega dV/dsigma (per unit of volatility)."""
+    width = vol * sqrt(t)
+    d1 = log(forward / strike) / width + width / 2
+    d2 = d1 - width
+    sign = 1 if side == "call" else -1
+    value = discount * sign * (forward * ndtr(sign * d1) - strike * ndtr(sign * d2))
+    density = exp(-0.5 * d1 * d1) / sqrt(2 * pi)
+    return (
+        float(value),
+        float(discount * density / (forward * width)),
+        float(discount * forward * density * sqrt(t)),
+    )
+
+
 COLUMNS = (
     "quote_date DATE, expire_date DATE, strike DOUBLE, side VARCHAR, t DOUBLE, "
     "forward DOUBLE, discount DOUBLE, rate DOUBLE, vol_m1 DOUBLE, vol_m2 DOUBLE, "
-    "svi_source VARCHAR, m1 DOUBLE, m2 DOUBLE, m3 DOUBLE, m4 DOUBLE, heston_status VARCHAR"
+    "svi_source VARCHAR, m1 DOUBLE, m2 DOUBLE, m3 DOUBLE, m4 DOUBLE, heston_status VARCHAR, "
+    "value_m2 DOUBLE, gamma_m2 DOUBLE, vega_m2 DOUBLE"
 )
 
 
@@ -283,7 +306,7 @@ def run(years, root: Path = ROOT, refit: bool = False) -> dict:
         smiles = load_smiles(years, root)
         db.execute(f"CREATE TABLE deltas ({COLUMNS})")
         db.executemany(
-            f"INSERT INTO deltas VALUES ({','.join('?' * 16)})", compute(contracts, smiles, models)
+            f"INSERT INTO deltas VALUES ({','.join('?' * 19)})", compute(contracts, smiles, models)
         )
         db.execute(f"COPY deltas TO '{(out / 'deltas.parquet').as_posix()}' (FORMAT parquet)")
         report = summarize(db)

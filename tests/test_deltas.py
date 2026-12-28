@@ -118,3 +118,16 @@ def test_warm_start_outside_bounds_is_clipped():
 def test_refuses_test_years():
     with pytest.raises(ValueError, match="Development only"):
         deltas.load_smiles([2019])
+
+
+def test_black_greeks_match_finite_differences():
+    side, f, k, t, d, vol = "put", 100.0, 95.0, 0.08, 0.999, 0.22
+    value, gamma, vega = deltas.black_greeks(side, f, k, t, d, vol)
+    h = 1e-3
+    up = deltas.black_greeks(side, f + h, k, t, d, vol)[0]
+    down = deltas.black_greeks(side, f - h, k, t, d, vol)[0]
+    assert (up - down) / (2 * h) == pytest.approx(black_delta(side, f, k, t, d, vol), rel=1e-6)
+    assert (up - 2 * value + down) / h**2 == pytest.approx(gamma, rel=1e-4)
+    vu = deltas.black_greeks(side, f, k, t, d, vol + 1e-5)[0]
+    vd = deltas.black_greeks(side, f, k, t, d, vol - 1e-5)[0]
+    assert (vu - vd) / 2e-5 == pytest.approx(vega, rel=1e-6)

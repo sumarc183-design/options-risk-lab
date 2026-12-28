@@ -5,7 +5,10 @@ A position sells its contract at the bid at entry and buys it back at the ask at
 ("net"), or trades both at mid ("mid"). Each session's delta of a straddle is the sum of
 its legs. A session without a delta (no screened chain, or no valid Heston fit yet)
 keeps the previous hedge; the first session falls back to no hedge and is counted.
-Errors are in basis points of the entry forward.
+Errors are in basis points of the entry forward. An exit without a valid quote within
+the wait is valued with the M2 Black-SVI model plus half the entry's relative spread.
+The daily table keeps, per position and session, the P&L (bp), the hedge's delta and
+the long option's M2 gamma and vega; the position itself is short.
 """
 
 import argparse
@@ -16,6 +19,7 @@ from pathlib import Path
 import duckdb
 import numpy as np
 
+from . import tables
 from .hedging import hedge
 from .ingest import ROOT
 
@@ -37,7 +41,7 @@ def sessions(db) -> dict:
     rows = db.execute("""
         WITH legs AS (
             SELECT m.position_id, m.sid, m.quote_date, m.side, m.bid, m.ask, m.valid,
-                   d.m1, d.m2, d.m3, d.m4
+                   d.m1, d.m2, d.m3, d.m4, d.value_m2, d.gamma_m2, d.vega_m2, e.fallback
             FROM marks m
             JOIN positions p USING (position_id)
             JOIN exits e USING (position_id)
@@ -46,22 +50,28 @@ def sessions(db) -> dict:
             WHERE m.sid <= e.exit_sid
         )
         SELECT l.position_id, l.sid, l.quote_date, sum(l.bid), sum(l.ask), bool_and(l.valid),
-               sum(l.m1), sum(l.m2), sum(l.m3), sum(l.m4), f.forward, f.rate
+               sum(l.m1), sum(l.m2), sum(l.m3), sum(l.m4), sum(l.value_m2), sum(l.gamma_m2),
+               sum(l.vega_m2), f.forward, f.rate, bool_or(l.fallback)
         FROM legs l JOIN positions p USING (position_id)
         JOIN forwards f ON f.quote_date = l.quote_date AND f.expire_date = p.expire_date
         GROUP BY l.position_id, l.sid, l.quote_date, f.forward, f.rate
         ORDER BY l.position_id, l.sid
     """).fetchall()
     out = defaultdict(lambda: defaultdict(list))
-    for pid, _, day, bid, ask, valid, *rest in rows:
+    names = ("m1", "m2", "m3", "m4", "value", "gamma", "vega", "forward", "rate")
+    for pid, _, day, bid, ask, valid, *rest, fallback in rows:
         p = out[pid]
+        p["fallback"] = fallback
         p["day"].append(day)
         p["bid"].append(bid)
         p["ask"].append(ask)
         p["valid"].append(valid)
-        for name, value in zip(("m1", "m2", "m3", "m4", "forward", "rate"), rest, strict=True):
+        for name, value in zip(names, rest, strict=True):
             p[name].append(np.nan if value is None else value)
-    return {pid: {k: np.array(v) for k, v in p.items()} for pid, p in out.items()}
+    return {
+        pid: {k: v if k == "fallback" else np.array(v) for k, v in p.items()}
+        for pid, p in out.items()
+    }
 
 
 def carried(delta):
@@ -79,10 +89,20 @@ def simulate(p: dict, model: str, prices: str, hedge_bp: float, every: int):
     mid = (p["bid"] + p["ask"]) / 2
     marks = np.where(p["valid"], mid, np.nan)
     marks, _ = carried(marks)  # an unquoted session keeps the previous mid
-    if prices == "net":
-        entry, exit_ = p["bid"][0], p["ask"][-1]
+    if p.get("fallback"):
+        # No valid quote at exit: model value plus half the entry's relative spread.
+        model_value = p["value"][-1]
+        if not np.isfinite(model_value):
+            raise ValueError("Model-valued exit without an SVI value")
+        half = (p["ask"][0] - p["bid"][0]) / (2 * mid[0])
+        exit_net, exit_mid = model_value * (1 + half), model_value
+        marks[-1] = model_value
     else:
-        entry, exit_ = mid[0], mid[-1]
+        exit_net, exit_mid = p["ask"][-1], mid[-1]
+    if prices == "net":
+        entry, exit_ = p["bid"][0], exit_net
+    else:
+        entry, exit_ = mid[0], exit_mid
     if model == "m0":
         d, filled = np.zeros(len(mid)), 0
     else:
@@ -99,7 +119,7 @@ def simulate(p: dict, model: str, prices: str, hedge_bp: float, every: int):
         every=every,
         hedge_bp=hedge_bp,
     )
-    return result, filled
+    return result, filled, d
 
 
 def run_all(db) -> tuple[list[tuple], list[tuple]]:
@@ -110,9 +130,6 @@ def run_all(db) -> tuple[list[tuple], list[tuple]]:
             "WHERE skipped IS NULL"
         ).fetchall()
     }
-    fallback = db.execute("SELECT count(*) FROM exits WHERE fallback").fetchone()[0]
-    if fallback:
-        raise NotImplementedError(f"{fallback} model-valued exits: not expected on 2015–2018")
     results, daily = [], []
     for pid, p in sessions(db).items():
         kind, entry_sid, entry_date, forward = info[pid]
@@ -120,7 +137,7 @@ def run_all(db) -> tuple[list[tuple], list[tuple]]:
             raise ValueError(f"Position {pid} lacks a forward or rate")
         for model in MODELS:
             for s in SETTINGS:
-                out, filled = simulate(p, model, **s)
+                out, filled, d = simulate(p, model, **s)
                 results.append(
                     (
                         pid,
@@ -143,8 +160,18 @@ def run_all(db) -> tuple[list[tuple], list[tuple]]:
                 )
                 if s is MAIN:
                     daily.extend(
-                        (pid, model, day, float(v) / (forward * 1e-4))
-                        for day, v in zip(p["day"], out.daily, strict=True)
+                        (
+                            pid,
+                            model,
+                            day,
+                            float(v) / (forward * 1e-4),
+                            float(dd),
+                            float(g),
+                            float(vg),
+                        )
+                        for day, v, dd, g, vg in zip(
+                            p["day"], out.daily, d, p["gamma"], p["vega"], strict=True
+                        )
                     )
     return results, daily
 
@@ -247,11 +274,13 @@ def run(root: Path = ROOT) -> dict:
         results, daily = run_all(db)
         db.execute(f"CREATE TABLE results ({RESULT_COLUMNS})")
         db.executemany(f"INSERT INTO results VALUES ({','.join('?' * 16)})", results)
-        db.execute(
-            "CREATE TABLE daily (position_id BIGINT, model VARCHAR, quote_date DATE, "
-            "pnl_bps DOUBLE)"
+        tables.create(
+            db,
+            "daily",
+            "position_id BIGINT, model VARCHAR, quote_date DATE, pnl_bps DOUBLE, "
+            "delta DOUBLE, gamma DOUBLE, vega DOUBLE",
+            daily,
         )
-        db.executemany("INSERT INTO daily VALUES (?,?,?,?)", daily)
         for table in ("results", "daily"):
             db.execute(f"COPY {table} TO '{(folder / table).as_posix()}.parquet' (FORMAT parquet)")
         report = summarize(db)
@@ -262,6 +291,9 @@ def run(root: Path = ROOT) -> dict:
                 AND d.strike = p.strike AND d.side = m.side
             WHERE m.sid = p.entry_sid AND (isnan(d.m3) OR isnan(d.m2))
         """)
+        report["fallback_exits"] = db.execute(
+            "SELECT count(*) FROM exits WHERE fallback"
+        ).fetchone()[0]
         report["carried"] = dict(
             zip(
                 ("results_with_carried_deltas", "first_delta_missing"),

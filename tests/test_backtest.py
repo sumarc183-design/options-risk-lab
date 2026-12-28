@@ -27,20 +27,20 @@ def test_carried_holds_previous_delta_and_starts_at_zero():
 
 def test_unhedged_net_and_mid_prices():
     p = position()
-    out, filled = backtest.simulate(p, "m0", "net", 1.0, 1)
+    out, filled, _ = backtest.simulate(p, "m0", "net", 1.0, 1)
     assert filled == 0 and out.hedge == 0 and out.cost == 0
     assert out.pnl == pytest.approx(9.0 * exp(0.02 * 3 / 365) - 11.0)
-    mid, _ = backtest.simulate(p, "m0", "mid", 1.0, 1)
+    mid, _, _ = backtest.simulate(p, "m0", "mid", 1.0, 1)
     assert mid.pnl == pytest.approx(10.0 * exp(0.02 * 3 / 365) - 10.0)
 
 
 def test_hedged_gain_and_missing_delta_keeps_the_hedge():
     p = position()
-    full, _ = backtest.simulate(p, "m2", "mid", 0.0, 1)
+    full, _, _ = backtest.simulate(p, "m2", "mid", 0.0, 1)
     assert full.hedge == pytest.approx(0.5 * (100.0 - 100.0))
     p["m2"] = np.array([0.5, np.nan, 0.2, 0.2])
-    out, filled = backtest.simulate(p, "m2", "mid", 0.0, 1)
-    assert filled == 1
+    out, filled, d = backtest.simulate(p, "m2", "mid", 0.0, 1)
+    assert filled == 1 and d.tolist() == [0.5, 0.5, 0.2, 0.2]
     assert out.hedge == pytest.approx(0.5 * 1 + 0.5 * -2 + 0.2 * 1)
     assert out.daily.sum() == pytest.approx(out.pnl)
 
@@ -63,3 +63,17 @@ def test_block_bootstrap_detects_clear_differences_only():
     b = rng.normal(0, 1, sids.size)
     _, low, high = backtest.block_bootstrap(sids, a, b, draws=500)
     assert low < 0 < high
+
+
+def test_model_valued_exit_adds_half_the_entry_spread():
+    p = position()
+    p["fallback"] = True
+    p["value"] = np.array([10.0, 10.0, 10.0, 12.0])
+    p["valid"][-1] = False
+    net, _, _ = backtest.simulate(p, "m0", "net", 0.0, 1)
+    mid, _, _ = backtest.simulate(p, "m0", "mid", 0.0, 1)
+    assert net.option == pytest.approx(9.0 - 12.0 * 1.1)  # half spread: 1 / 10
+    assert mid.option == pytest.approx(10.0 - 12.0)
+    p["value"][-1] = np.nan
+    with pytest.raises(ValueError, match="Model-valued exit"):
+        backtest.simulate(p, "m0", "net", 0.0, 1)
