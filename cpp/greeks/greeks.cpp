@@ -548,15 +548,17 @@ struct Tape {
 class Adjoint {
   public:
     Adjoint(const Heston& h, const Grid& g, const Product& p, const std::vector<double>& ratio,
-            const std::vector<double>& disc, double wp, double wc)
-        : h_(h), g_(g), p_(p), ratio_(ratio), disc_(disc), wp_(wp), wc_(wc),
+            const std::vector<double>& disc, double wp, double wc,
+            const std::vector<std::vector<double>>& proj)
+        : h_(h), g_(g), p_(p), ratio_(ratio), disc_(disc), wp_(wp), wc_(wc), proj_(proj),
           m_(static_cast<std::size_t>(g.nodes)), sr_(std::sqrt(1 - h.rho * h.rho)),
           tape_(static_cast<std::size_t>(p.steps.back())) {}
 
-    // One path: grad[0] = Y, grad[1..7] = dY/d(x0, lam, v0, kappa, theta, xi, rho);
-    // lev += scale * dY/dL.
+    // One path: grad[0] = Y, grad[1..7] = dY/d(x0, lam, v0, kappa, theta, xi, rho),
+    // grad[8 + q] = sum_ij dY/dL(i, j) P_q(i, j) for each projection P_q; lev += scale * dY/dL.
     void run(const double* z1, const double* z2, const double* u, double x0, double lam,
              double scale, double* grad, std::vector<double>& lev) {
+        for (std::size_t q = 0; q < proj_.size(); ++q) grad[8 + q] = 0.0;
         const int last = p_.steps.back();
         double x = x0, v = h_.v0, survive = 1.0, weight = 1.0, y = 0.0;
         std::size_t next_ac = 0;
@@ -780,12 +782,15 @@ class Adjoint {
             // l = lam * base(x), base = linear interpolation of leverage row i.
             g_lam += bl * t.base;
             const double bbase = bl * lam;
-            double* row = &lev[si * m_];
-            if (t.where < 0) row[0] += scale * bbase;
-            else if (t.where > 0) row[m_ - 1] += scale * bbase;
+            auto node = [&](std::size_t j, double b) {  // dY/dL(i, j) += b
+                lev[si * m_ + j] += scale * b;
+                for (std::size_t q = 0; q < proj_.size(); ++q) grad[8 + q] += b * proj_[q][si * m_ + j];
+            };
+            if (t.where < 0) node(0, bbase);
+            else if (t.where > 0) node(m_ - 1, bbase);
             else {
-                row[t.j] += scale * bbase * (1.0 - t.w);
-                row[t.j + 1] += scale * bbase * t.w;
+                node(t.j, bbase * (1.0 - t.w));
+                node(t.j + 1, bbase * t.w);
                 bxi += bbase * t.slope;
             }
             bx = bxi;
@@ -815,6 +820,7 @@ class Adjoint {
     const std::vector<double>& ratio_;
     const std::vector<double>& disc_;
     double wp_, wc_;
+    const std::vector<std::vector<double>>& proj_;
     std::size_t m_;
     double sr_;
     std::vector<Tape> tape_;
@@ -822,13 +828,18 @@ class Adjoint {
 
 // Adjoint gradient of the smooth estimator (autocall: of w_principal * principal +
 // w_coupons * coupons), averaged over antithetic pairs on the same draws as price().
+// Each projection P (n x m, like the leverage) adds the output "p<q>" = sum dY/dL * P, with
+// its standard error from the per-path values (used for the chain to the SSVI parameters).
 Gradient adjoint(const Heston& h, const Grid& g, const std::vector<double>& fwd_ratio,
                  const std::vector<double>& discount, const Product& p, long paths,
-                 std::uint64_t seed, double x0, double lam, double w_principal, double w_coupons) {
+                 std::uint64_t seed, double x0, double lam, double w_principal, double w_coupons,
+                 const std::vector<std::vector<double>>& projections) {
     check(h, g, p, fwd_ratio, discount);
-    Adjoint adj(h, g, p, fwd_ratio, discount, w_principal, w_coupons);
+    for (const auto& pq : projections)
+        if (pq.size() != g.leverage.size()) throw std::invalid_argument("Projection size does not match the grid");
+    Adjoint adj(h, g, p, fwd_ratio, discount, w_principal, w_coupons, projections);
     std::vector<double> lev(g.leverage.size(), 0.0);
-    std::vector<Moments> mo(8);
+    std::vector<Moments> mo(8 + projections.size());
     const double scale = 0.5 / static_cast<double>(paths / 2);  // pair mean, then path mean
     pairs(paths, seed, static_cast<std::size_t>(p.steps.back()), mo,
           [&](const double* z1, const double* z2, const double* u, double* acc) {
@@ -836,6 +847,7 @@ Gradient adjoint(const Heston& h, const Grid& g, const std::vector<double>& fwd_
           });
     Gradient r;
     r.names = {"value", "x0", "lam", "v0", "kappa", "theta", "xi", "rho"};
+    for (std::size_t q = 0; q < projections.size(); ++q) r.names.push_back("p" + std::to_string(q));
     for (const auto& mm : mo) { r.mean.push_back(mm.mean); r.error.push_back(mm.error()); }
     r.leverage = std::move(lev);
     return r;
@@ -893,5 +905,6 @@ PYBIND11_MODULE(_greeks, m) {
     m.def("adjoint", &adjoint, py::arg("heston"), py::arg("grid"), py::arg("fwd_ratio"),
           py::arg("discount"), py::arg("product"), py::arg("paths"), py::arg("seed"),
           py::arg("x0") = 0.0, py::arg("lam") = 1.0, py::arg("w_principal") = 1.0,
-          py::arg("w_coupons") = 0.0);
+          py::arg("w_coupons") = 0.0,
+          py::arg("projections") = std::vector<std::vector<double>>{});
 }

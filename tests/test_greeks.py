@@ -223,3 +223,75 @@ def test_adjoint_of_weighted_autocall_legs():
     for out, key in (("value", "value"), ("x0", "delta_pw"), ("lam", "vega_pw")):
         expected = 0.3 * e[f"{key}_principal"][0] + 2.0 * e[f"{key}_coupons"][0]
         assert a[out][0] == pytest.approx(expected, abs=1e-12)
+
+
+def _moves(m):
+    """SSVI moves e -> surface, keyed like ssvi_greeks (vega_parallel: all ATM vols + e)."""
+    k = len(m.tenors)
+    out = {f"theta_{i}": (lambda e, i=i: replace(m, theta_nodes=m.theta_nodes + e * np.eye(k)[i]))
+           for i in range(k)}  # fmt: skip
+    for name in ("rho", "eta", "gamma"):
+        out[name] = lambda e, name=name: replace(m, **{name: getattr(m, name) + e})
+    vol = np.sqrt(m.theta_nodes / m.tenors)
+    out["vega_parallel"] = lambda e: replace(m, theta_nodes=(vol + e) ** 2 * m.tenors)
+    return out
+
+
+def test_local_vol_jacobian_matches_finite_differences():
+    m, c = model(), SHORT["call"]
+    g = gk.setup(m, c, gk.leverage_for(m, HESTON, 0.0, c, paths=2))[0]
+    mids, y = gk.grid_nodes(g)
+    sigma, jac = gk.local_vol_jacobian(m, g)
+
+    def grid(mm):
+        return np.array([mm.local_vol(x, t) for x, t in zip(y, mids, strict=True)])
+
+    assert np.array_equal(sigma, grid(m))
+    for name, move in _moves(m).items():
+        if name == "vega_parallel":
+            continue
+        fd = (grid(move(1e-6)) - grid(move(-1e-6))) / 2e-6
+        assert np.abs(fd - jac[name]).max() <= 1e-6 * (1 + np.abs(jac[name]).max()), name
+
+
+@pytest.mark.parametrize("mix", [0.0, 1.0])
+@pytest.mark.parametrize("name", ["call", "dnt", "ac"])
+def test_ssvi_greeks_match_bumps_of_the_surface(name, mix):
+    m, c, lev = _leverage(name, mix)
+    r = gk.ssvi_greeks(m, HESTON, mix, c, lev, paths=2000)
+
+    def v(moved):
+        return gk.price(m, HESTON, mix, c, gk.moved_leverage(m, moved, c, lev), paths=2000).value[0]
+
+    # Small step: with theta_0 near the singular short end, steps of 1e-6 still differ by 0.2%.
+    for key, move in _moves(m).items():
+        fd = (v(move(1e-8)) - v(move(-1e-8))) / 2e-8
+        assert r[key][0] == pytest.approx(fd, rel=1e-3, abs=1e-6), key
+    buckets = sum(r[f"vega_{i}"][0] for i in range(len(m.tenors)))
+    assert buckets == pytest.approx(r["vega_parallel"][0], abs=1e-12)
+
+
+def test_vega_on_a_flat_surface_is_black_scholes():
+    m, t, vol = flat(), 0.5, 0.2
+    c = gk.Contract("call", t, strike=1.0)
+    r = gk.ssvi_greeks(
+        m, HESTON, 0.0, c, gk.leverage_for(m, HESTON, 0.0, c, paths=2), paths=100_000
+    )
+    f, d = float(m.forward(t) / m.spot), float(m.discount(t))
+    d1 = (np.log(f) + 0.5 * vol * vol * t) / (vol * np.sqrt(t))
+    exact = d * f * norm.pdf(d1) * np.sqrt(t)
+    mean, err = r["vega_parallel"]
+    assert mean == pytest.approx(exact, abs=4 * err + 2e-3 * exact)
+    assert r["lam"][0] == pytest.approx(vol * mean, rel=1e-3)  # flat: lam scales the one vol
+
+
+@pytest.mark.parametrize("name", ["call", "dnt"])
+def test_parallel_vega_matches_the_pde_on_a_regular_surface(name):
+    m, c = regular(), SHORT[name]
+    r = gk.ssvi_greeks(
+        m, HESTON, 0.0, c, gk.leverage_for(m, HESTON, 0.0, c, paths=2), paths=100_000
+    )
+    move = _moves(m)["vega_parallel"]
+    ref = (gk.pde_value(move(2e-3), c) - gk.pde_value(move(-2e-3), c)) / 4e-3
+    mean, err = r["vega_parallel"]
+    assert mean == pytest.approx(ref, abs=4 * err + 0.02 * abs(ref))

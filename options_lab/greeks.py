@@ -6,13 +6,13 @@ same model is priced; `smooth=True` selects the estimator that is Lipschitz in t
 (conditional barrier survival, one-step survival and a closed-form last step for the autocall).
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import numpy as np
 
 from . import _greeks, lsv, pde
 from .heston import Heston
-from .localvol import SSVIModel
+from .localvol import FLOOR, SSVIModel
 
 PRODUCTS = ("call", "dip", "uoc", "dnt", "fs", "ac")
 
@@ -118,6 +118,103 @@ def adjoint(model, h: Heston, mix: float, c: Contract, leverage, paths=200_000, 
     out = {k: (m, e) for k, m, e in zip(r.names, r.mean, r.error, strict=True)}
     out["leverage"] = np.asarray(r.leverage).reshape(len(g.x_low), g.nodes)
     return out
+
+
+# ------------------------------------------------------------------ chain to the SSVI surface
+
+
+def _dupire(y, th, dth, rho, eta, gamma):
+    """Dupire local variance of `localvol.SSVIModel` from theta(t), theta'(t) and the SSVI
+    parameters, without the floors: arithmetic only, so a complex step differentiates it."""
+    phi = eta / (th**gamma * (1 + th) ** (1 - gamma))
+    dphi = phi * (-gamma / th + (gamma - 1) / (1 + th))
+    z = phi * y
+    root = np.sqrt((z + rho) ** 2 + 1 - rho**2)
+    w = th / 2 * (1 + rho * z + root)
+    slope = rho + (z + rho) / root
+    w_y = th / 2 * phi * slope
+    w_yy = th / 2 * phi**2 * (1 - rho**2) / root**3
+    w_t = ((1 + rho * z + root) / 2 + th / 2 * slope * y * dphi) * dth
+    denom = 1 - y / w * w_y + 0.25 * (-0.25 - 1 / w + y**2 / w**2) * w_y**2 + 0.5 * w_yy
+    return w_t, denom
+
+
+def grid_nodes(g) -> tuple[np.ndarray, np.ndarray]:
+    """Mid times of the steps and log-moneyness nodes (n x m) where the leverage lives."""
+    times = np.asarray(g.times)
+    mids = 0.5 * (times[1:] + times[:-1])
+    x = np.asarray(g.x_low)[:, None] + np.asarray(g.x_step)[:, None] * np.arange(g.nodes)[None, :]
+    return mids, x
+
+
+def local_vol_jacobian(model: SSVIModel, g) -> tuple[np.ndarray, dict]:
+    """sigma_loc on the kernel grid and its derivatives in theta_k (by tenor), rho, eta and
+    gamma, exact to rounding by complex step through the closed-form Dupire map; zero where a
+    floor of `localvol` binds (theta, w_t or the local variance)."""
+    mids, y = grid_nodes(g)
+    th = np.asarray(model.theta(mids), float)[:, None]
+    dth = np.asarray(model.dtheta(mids), float)[:, None]
+    base = dict(th=th, dth=dth, rho=model.rho, eta=model.eta, gamma=model.gamma)
+    w_t, denom = _dupire(y, **base)
+    lv = np.maximum(w_t, 0.0) / denom
+    sigma = np.sqrt(np.maximum(lv, FLOOR))
+    free = (th > FLOOR) & (w_t > 0) & (lv > FLOOR)
+    step = 1e-30
+
+    def d_sigma(**moved):
+        a, b = _dupire(y, **{**base, **moved})
+        return np.where(free, (a / b).imag / step / (2 * sigma), 0.0)
+
+    jac = {}
+    for k in range(len(model.tenors)):
+        unit = replace(model, theta_nodes=np.eye(len(model.tenors))[k])  # theta is linear in nodes
+        jac[f"theta_{k}"] = d_sigma(th=th + 1j * step * np.asarray(unit.theta(mids))[:, None],
+                                    dth=dth + 1j * step * np.asarray(unit.dtheta(mids))[:, None])  # fmt: skip
+    for name in ("rho", "eta", "gamma"):
+        jac[name] = d_sigma(**{name: getattr(model, name) + 1j * step})
+    return sigma, jac
+
+
+def ssvi_greeks(model, h: Heston, mix: float, c: Contract, leverage, paths=200_000, seed=2,
+                w_principal=1.0, w_coupons=0.0, max_step=lsv.MAX_STEP) -> dict:  # fmt: skip
+    """Sensitivities to the SSVI surface from one adjoint sweep, as (mean, error).
+
+    The leverage is L = sigma_loc / sqrt(E[V | X]); with E[V | X] held at its calibrated value,
+    dV/dsigma_loc(i, j) = dV/dL(i, j) L(i, j) / sigma_loc(i, j). Under local volatility (mix 0)
+    this is the full derivative; under LSV it is the frozen-leverage one. Outputs: theta_k, rho,
+    eta, gamma; vega_k, the derivative in the ATM implied vol of tenor k, sigma_k =
+    sqrt(theta_k / T_k), the others fixed; and vega_parallel, all sigma_k moved together (the
+    sum of the vega_k).
+    """
+    g, ratio, disc, p = setup(model, c, leverage, max_step)
+    sigma, jac = local_vol_jacobian(model, g)
+    per_sigma = np.asarray(leverage, float) / sigma
+    dtheta_dvol = 2 * np.sqrt(np.asarray(model.theta_nodes) * np.asarray(model.tenors))
+    names = list(jac)
+    proj = [per_sigma * jac[k] for k in names]
+    thetas = [k for k in names if k.startswith("theta_")]
+    proj.append(sum(f * per_sigma * jac[k] for f, k in zip(dtheta_dvol, thetas, strict=True)))
+    names.append("vega_parallel")
+    r = _greeks.adjoint(kernel_heston(h, mix), g, ratio, disc, p, paths, seed, 0.0, 1.0,
+                        w_principal, w_coupons, [q.ravel().tolist() for q in proj])  # fmt: skip
+    out = {k: (m, e) for k, m, e in zip(r.names, r.mean, r.error, strict=True)}
+    res = {"value": out["value"], "x0": out["x0"], "lam": out["lam"]}
+    for i, k in enumerate(names):
+        res[k] = out[f"p{i}"]
+    for f, k in zip(dtheta_dvol, thetas, strict=True):
+        res["vega_" + k.split("_")[1]] = (f * res[k][0], f * res[k][1])
+    return res
+
+
+def moved_leverage(model: SSVIModel, moved: SSVIModel, c: Contract, leverage,
+                   max_step=lsv.MAX_STEP) -> np.ndarray:  # fmt: skip
+    """Leverage after moving the surface with E[V | X] held: L sigma_moved / sigma, on the
+    grid of `model` (for bump checks of `ssvi_greeks`)."""
+    g = setup(model, c, leverage, max_step)[0]
+    mids, y = grid_nodes(g)
+    old = np.array([model.local_vol(x, t) for x, t in zip(y, mids, strict=True)])
+    new = np.array([moved.local_vol(x, t) for x, t in zip(y, mids, strict=True)])
+    return np.asarray(leverage, float) * new / old
 
 
 def pathwise_gamma(model, h: Heston, mix: float, c: Contract, leverage, paths=200_000, seed=2,
