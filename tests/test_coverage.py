@@ -13,4 +13,4 @@ def test_no_bridge_over_missing_close():
 
 def test_mixed_request_blocked_before_reading_any_files(tmp_path):
     with pytest.raises(ValueError, match="Development"):
-        compare([2015, 2018, 2020], tmp_path)
+        compare([2015, 2018, 2024], tmp_path)

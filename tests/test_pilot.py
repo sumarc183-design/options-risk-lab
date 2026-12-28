@@ -42,4 +42,4 @@ def test_recover_synthetic_smile_and_forward():
 
 def test_pilot_rejects_reserved_year(tmp_path):
     with pytest.raises(ValueError, match="Development"):
-        run(2020, tmp_path)
+        run(2024, tmp_path)

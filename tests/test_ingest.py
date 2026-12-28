@@ -5,6 +5,7 @@ from pathlib import Path
 import duckdb
 import pytest
 
+from options_lab import freeze
 from options_lab.ingest import fix_expiries, hedging_folder, ingest, period, sessions, sources
 
 
@@ -26,7 +27,7 @@ def raw(tmp_path):
     return tmp_path
 
 
-@pytest.mark.parametrize("year", [2014, 2020, 2021, 2022, 2023])
+@pytest.mark.parametrize("year", [2014, 2024])
 def test_guard_before_file_access(tmp_path, year):
     with pytest.raises(ValueError, match="Development"):
         ingest(year, tmp_path)
@@ -35,7 +36,7 @@ def test_guard_before_file_access(tmp_path, year):
 
 def test_periods_and_validation_year():
     assert period([2015, 2018]) == "development" and period([2019]) == "validation"
-    for years in ([], [2018, 2019], [2020]):
+    for years in ([], [2018, 2019], [2019, 2020], [2024]):
         with pytest.raises(ValueError, match="Development"):
             period(years)
     assert hedging_folder(Path("d"), [2019]) == Path("d") / "hedging" / "validation"
@@ -126,3 +127,15 @@ def test_vendor_expiry_shift_is_undone():
         ("2019-04-10", "2019-05-17"),
         ("2019-04-17", "2019-04-29"),
     ]
+
+
+def test_test_years_open_only_under_the_freeze(tmp_path, monkeypatch):
+    monkeypatch.setattr(freeze, "check", lambda: (_ for _ in ()).throw(freeze.NotFrozen("x")))
+    with pytest.raises(freeze.NotFrozen):
+        period([2020, 2023])
+    with pytest.raises(freeze.NotFrozen):
+        ingest(2021, tmp_path)
+    assert not list(tmp_path.iterdir())
+    monkeypatch.setattr(freeze, "check", lambda: {})
+    assert period([2020, 2023]) == "test"
+    assert hedging_folder(Path("d"), [2022]) == Path("d") / "hedging" / "test"

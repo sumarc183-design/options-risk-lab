@@ -26,4 +26,4 @@ def test_missing_baseline_and_holdout(tmp_path):
     with pytest.raises(ValueError, match="baseline keys"):
         evaluate([(1, 2, 1, [0], [0.2])], [{"date": "1", "expiry": "3", "strikes": 1}])
     with pytest.raises(ValueError, match="Development"):
-        run(2021, tmp_path)
+        run(2024, tmp_path)

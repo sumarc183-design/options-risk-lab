@@ -78,6 +78,6 @@ def test_check_against_pilot():
 
 
 def test_run_refuses_test_years(tmp_path):
-    for years in ([2020], [2018, 2019]):
+    for years in ([2024], [2018, 2019], [2019, 2020]):
         with pytest.raises(ValueError, match="Development"):
             forwards.run(years, tmp_path)

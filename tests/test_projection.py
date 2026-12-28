@@ -53,4 +53,4 @@ def test_failure_switches_entire_day_to_joint_surface():
 
 def test_reserved_year_is_rejected(tmp_path):
     with pytest.raises(ValueError, match="Development"):
-        run(2020, tmp_path)
+        run(2024, tmp_path)

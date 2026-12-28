@@ -116,7 +116,7 @@ def test_warm_start_outside_bounds_is_clipped():
 
 
 def test_refuses_test_years():
-    for years in ([2020], [2018, 2019]):
+    for years in ([2024], [2018, 2019], [2019, 2020]):
         with pytest.raises(ValueError, match="Development"):
             deltas.load_smiles(years)
 

@@ -42,4 +42,4 @@ def test_reject_bad_inputs(tmp_path):
     with pytest.raises(ValueError):
         calibrate(np.arange(10), [-0.1] * 10, 0.5)
     with pytest.raises(ValueError, match="Development"):
-        run(2023, tmp_path)
+        run(2024, tmp_path)

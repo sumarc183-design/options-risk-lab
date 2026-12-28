@@ -70,7 +70,7 @@ def test_midpoint_noise_does_not_trigger_tradeable_violation(chains):
 
 def test_holdout_rejected_before_io(tmp_path):
     with pytest.raises(ValueError, match="Development"):
-        clean(2020, tmp_path)
+        clean(2024, tmp_path)
 
 
 def test_persist_and_verify_input(chains, tmp_path):

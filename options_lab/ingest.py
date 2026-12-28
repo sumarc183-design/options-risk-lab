@@ -10,10 +10,13 @@ from tempfile import TemporaryDirectory
 import duckdb
 import QuantLib as ql
 
+from . import freeze
+
 DEVELOPMENT = range(2015, 2019)
 VALIDATION = range(2019, 2020)
+TEST = range(2020, 2024)  # opens only while the joint freeze holds
 YEARS = DEVELOPMENT  # modules outside the hedging study stay on development data
-PIPELINE = range(DEVELOPMENT.start, VALIDATION.stop)  # years the data pipeline may process
+PIPELINE = range(DEVELOPMENT.start, TEST.stop)  # years the data pipeline may process
 # Cboe national day of mourning. Other unexpected dates must still stop ingestion.
 CONFIRMED_CLOSURES = {date(2018, 12, 5)}
 EARLY = {
@@ -28,6 +31,12 @@ EARLY = {
     "2019-07-03",
     "2019-11-29",
     "2019-12-24",
+    "2020-11-27",
+    "2020-12-24",
+    "2021-11-26",
+    "2022-11-25",
+    "2023-07-03",
+    "2023-11-24",
 }
 # Vendor labelling error: from April 4 to April 16, 2019, every expiry after Good Friday
 # (April 19) except the third-Friday monthlies is dated one day early. Quotes are monotone
@@ -49,13 +58,18 @@ def sessions(year: int) -> set[date]:
 
 
 def period(years) -> str:
-    """Name the single study period that holds `years`: development or validation."""
+    """Name the single study period that holds `years`: development, validation or test."""
     chosen = set(years)
     if chosen and chosen <= set(DEVELOPMENT):
         return "development"
     if chosen and chosen <= set(VALIDATION):
         return "validation"
-    raise ValueError("Development years 2015–2018 or validation year 2019 only, never both")
+    if chosen and chosen <= set(TEST):
+        freeze.check()
+        return "test"
+    raise ValueError(
+        "Development years 2015–2018, validation year 2019 or test years 2020–2023, never mixed"
+    )
 
 
 def hedging_folder(root: Path, years) -> Path:

@@ -55,7 +55,7 @@ def test_sampling_is_order_independent_and_respects_parity():
 
 def test_block_reserved_data_and_thin_chains(tmp_path):
     with pytest.raises(ValueError, match="Development"):
-        run(2020, tmp_path)
+        run(2024, tmp_path)
     with pytest.raises(ValueError, match="Insufficient"):
         select([])
     with pytest.raises(ValueError, match="distinct"):
