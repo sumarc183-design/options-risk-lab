@@ -29,6 +29,11 @@ EARLY = {
     "2019-11-29",
     "2019-12-24",
 }
+# Vendor labelling error: from April 4 to April 16, 2019, every expiry after Good Friday
+# (April 19) except the third-Friday monthlies is dated one day early. Quotes are monotone
+# in the corrected dates, and each corrected date is listed outside the window.
+# (first quote date, last quote date, labels after this date are shifted)
+EXPIRY_SHIFTS = ((date(2019, 4, 4), date(2019, 4, 16), date(2019, 4, 19)),)
 ROOT = Path(__file__).resolve().parents[1] / "data"
 
 
@@ -67,6 +72,26 @@ def sources(root: Path, year: int) -> list[Path]:
         if not path.is_file():
             raise FileNotFoundError(path.name)
     return files
+
+
+def fix_expiries(db) -> tuple[int, int]:
+    """Undo EXPIRY_SHIFTS. A shifted row landing on an unshifted third-Friday key is dropped."""
+    shifted = dropped = 0
+    third_friday = "(isodow(expire_date) = 5 AND day(expire_date) BETWEEN 15 AND 21)"
+    for first, last, after in EXPIRY_SHIFTS:
+        target = f"""quote_date BETWEEN DATE '{first}' AND DATE '{last}'
+            AND expire_date > DATE '{after}' AND NOT {third_friday}"""
+        dropped += db.execute(f"""
+            DELETE FROM quotes q WHERE {target}
+                AND isodow(expire_date + 1) = 5 AND day(expire_date + 1) BETWEEN 15 AND 21
+                AND EXISTS (
+                SELECT 1 FROM quotes o WHERE o.quote_date = q.quote_date
+                AND o.strike = q.strike AND o.expire_date = q.expire_date + 1)
+        """).fetchone()[0]
+        shifted += db.execute(
+            f"UPDATE quotes SET expire_date = expire_date + 1 WHERE {target}"
+        ).fetchone()[0]
+    return shifted, dropped
 
 
 def digest(path: Path) -> str:
@@ -135,6 +160,7 @@ def read_year(db, files: list[Path], year: int) -> dict:
         raise ValueError("A monthly file has no records")
     for day in excluded:
         db.execute("DELETE FROM quotes WHERE quote_date = ?", [day])
+    shifted, dropped = fix_expiries(db)
     db.execute("ALTER TABLE quotes ADD COLUMN early_close BOOLEAN")
     db.execute(
         "UPDATE quotes SET early_close = quote_date IN (SELECT unnest(?)::DATE)", [sorted(EARLY)]
@@ -143,10 +169,12 @@ def read_year(db, files: list[Path], year: int) -> dict:
         "year": year,
         "raw_rows": sum(row[1] for row in dates),
         "excluded_closures": {d.isoformat(): n for d, n in excluded.items()},
-        "rows": sum(row[1] for row in dates if row[0] in observed),
+        "rows": sum(row[1] for row in dates if row[0] in observed) - dropped,
         "sessions": len(observed),
         "missing_sessions": [d.isoformat() for d in sorted(expected - observed)],
         "early_closes": sorted({d.isoformat() for d in observed} & EARLY),
+        "expiry_labels_shifted": shifted,
+        "shifted_duplicates_dropped": dropped,
     }
 
 

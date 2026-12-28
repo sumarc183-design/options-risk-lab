@@ -5,7 +5,7 @@ from pathlib import Path
 import duckdb
 import pytest
 
-from options_lab.ingest import hedging_folder, ingest, period, sessions, sources
+from options_lab.ingest import fix_expiries, hedging_folder, ingest, period, sessions, sources
 
 
 @pytest.fixture
@@ -103,3 +103,26 @@ def test_unknown_non_session_still_fails(raw):
     jan.write_text(jan.read_text().replace("2017-01-03", "2017-01-08"))
     with pytest.raises(ValueError, match="Unexpected sessions"):
         ingest(2017, raw)
+
+
+def test_vendor_expiry_shift_is_undone():
+    db = duckdb.connect()
+    db.execute("CREATE TABLE quotes (quote_date DATE, expire_date DATE, strike DOUBLE)")
+    rows = [
+        ("2019-04-10", "2019-04-18", 100.0),  # before Good Friday: kept
+        ("2019-04-10", "2019-04-28", 100.0),  # really April 29
+        ("2019-04-10", "2019-04-29", 100.0),  # really April 30: a chain, nothing dropped
+        ("2019-04-10", "2019-05-16", 100.0),  # really May 17: collides with the monthly
+        ("2019-04-10", "2019-05-17", 100.0),  # third-Friday monthly: kept
+        ("2019-04-17", "2019-04-29", 100.0),  # outside the window: kept
+    ]
+    db.executemany("INSERT INTO quotes VALUES (?, ?, ?)", rows)
+    assert fix_expiries(db) == (2, 1)
+    got = db.execute("SELECT quote_date::VARCHAR, expire_date::VARCHAR FROM quotes ORDER BY 1, 2")
+    assert got.fetchall() == [
+        ("2019-04-10", "2019-04-18"),
+        ("2019-04-10", "2019-04-29"),
+        ("2019-04-10", "2019-04-30"),
+        ("2019-04-10", "2019-05-17"),
+        ("2019-04-17", "2019-04-29"),
+    ]

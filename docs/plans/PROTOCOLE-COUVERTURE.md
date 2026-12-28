@@ -100,6 +100,9 @@ Les séries quotidiennes de résultat, de delta, de gamma et de vega de chaque p
 
 Les positions, coûts, modèles et mesures ci-dessus ne changent pas entre 2015 et 2023. Seuls les réglages numériques de la ligne 2015–2018 peuvent bouger avant le gel.
 
+**Corrections faites sur 2019** (bugs seulement, aucun réglage changé) :
+1. 28 décembre 2026 — erreur de date du fournisseur. Du 4 au 16 avril 2019, toutes les échéances postérieures au Vendredi saint (19 avril) sont datées un jour trop tôt, sauf les mensuelles du troisième vendredi. Le même contrat changeait donc d'étiquette en cours de position, et 109 couples date-échéance détenus n'avaient plus de cotation. Preuves : les prix sont réguliers dans les dates corrigées, et chaque date corrigée existe hors de la fenêtre. Correction dans `ingest.py` (`EXPIRY_SHIFTS`) : 31 719 lignes redatées ; 7 989 doublons qui tombaient sur une mensuelle du troisième vendredi sont retirés, ces échéances étant de toute façon exclues de l'étude. Les années 2015–2018 ne sont pas touchées.
+
 ## 9. Tests du moteur, avant toute donnée réelle
 
 1. **Volatilité constante** : si l'indice suit Black-Scholes, la couverture M1 quotidienne doit ramener l'erreur près de zéro, et elle doit diminuer avec un rééquilibrage plus fréquent.
