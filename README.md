@@ -4,7 +4,12 @@ Does a stochastic volatility model improve the pricing and hedging of SPX option
 
 This study will compare Black–Scholes with a single daily volatility, Black–Scholes with an SVI volatility smile, and Heston. The key test is whether a better fit to today's quotes also reduces subsequent hedging losses. All three models will face the same contracts, observation times and trading costs.
 
-**Status** — The development pipeline, three volatility surface experiments and European Black–Scholes–Merton and Heston pricing are implemented. Hedging and risk results are pending.
+**Status** — Complete through the single run on the 2020–2023 test period. Results are in the [research report](docs/REPORT.md); a Streamlit demo is next.
+
+**Results in brief (test 2020–2023, frozen protocol).**
+- Hedging: the Heston minimum-variance delta lowers the P&L RMSE of short straddles against the smile-adjusted Black–Scholes delta by 14.6 bp, but the 95% block-bootstrap interval [−29.6, +5.5] includes zero, as in development and validation: the main hypothesis is not confirmed.
+- Valuation: the SVI smile frozen at fixed strike prices the next day's options with an RMSE of 7.1 bp of the forward, against 13.5 bp for daily-calibrated Heston.
+- Risk: one-day VaR by filtered historical simulation has correct coverage on 2015–2019 but is too conservative on 2020–2023; an exploratory decomposition traces most of it to the parallel smile shift used in revaluation.
 
 ## Study design
 
