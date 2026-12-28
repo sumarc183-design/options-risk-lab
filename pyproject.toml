@@ -11,6 +11,9 @@ dependencies = [
 ]
 
 [dependency-groups]
+demo = [
+    "streamlit>=1.40,<2",
+]
 dev = [
     "pybind11>=3,<4",
     "pytest>=8,<10",
@@ -31,4 +34,4 @@ extend-exclude = ["local", "data"]
 select = ["E4", "E7", "E9", "F", "I", "B", "UP"]
 
 [tool.uv]
-default-groups = ["dev", "report"]
+default-groups = ["dev", "report", "demo"]
