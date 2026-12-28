@@ -17,7 +17,7 @@ This study will compare Black–Scholes with a single daily volatility, Black–
 
 Pricing errors will be measured one and five trading days ahead. The hedging study will track net P&L, rebalancing costs and tail losses on matched positions. A C++ Monte Carlo implementation will provide a numerical check against semi-analytical prices. The risk study will compare full revaluation with Greek-based approximations and assess VaR and Expected Shortfall forecasts.
 
-The protocol will specify the portfolio, transaction costs, risk forecasts and evaluation metrics before the final test. Any changes informed by test results will be labelled exploratory.
+The [hedging](docs/plans/HEDGING-PROTOCOL.md) and [risk](docs/plans/RISK-PROTOCOL.md) protocols and the code were frozen together on 28 December 2026, after the 2015–2019 runs and before any 2020–2023 data were downloaded. Their SHA-256 fingerprints are in [FREEZE.json](docs/plans/FREEZE.json) (git tag `freeze-2026-12-28`), and the code refuses the test years if any frozen file has changed. Any change informed by test results will be labelled exploratory.
 
 ## Data and reproducibility
 

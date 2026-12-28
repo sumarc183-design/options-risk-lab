@@ -1,6 +1,6 @@
 # Step 6 protocol: VaR, Expected Shortfall and stress tests
 
-Written and validated on 28 December 2026; not yet frozen. It completes the "Risk" section of the [plan](PLAN.md) and builds on the [hedging protocol](HEDGING-PROTOCOL.md). Like that protocol, it must be validated, run on 2015–2019, then frozen before the 2020–2023 data are opened.
+Written and validated on 28 December 2026; frozen on 28 December 2026 with the hedging protocol and the code (see the last section). It completes the "Risk" section of the [plan](PLAN.md) and builds on the [hedging protocol](HEDGING-PROTOCOL.md). Like that protocol, it must be validated, run on 2015–2019, then frozen before the 2020–2023 data are opened.
 
 ## 1. Question
 
@@ -86,3 +86,12 @@ The same as in the hedging protocol: 2015–2018 for development and numerical s
 ## 11. Addition of 28 December 2026, before any run on 2019
 
 A P&L attribution diagnostic in the spirit of the FRTB test is added after the first development run. For each book and hedge, the realised daily P&L is compared with the P&L that the two factors explain under full revaluation, using the factors observed that day: Spearman rank correlation, Kolmogorov–Smirnov distance, Pearson correlation, the RMSE of the unexplained part and both standard deviations. It is reported as a diagnostic only, with no pass or fail rule and no change to the forecasts or the backtests.
+
+
+## Joint freeze of 28 December 2026
+
+This protocol, the [risk protocol](RISK-PROTOCOL.md) and the code are frozen together on 28 December 2026, after the runs on 2015–2018 and 2019 and before any 2020–2023 data are downloaded. The fingerprints are in [FREEZE.json](FREEZE.json): SHA-256 of every module, SQL rule and C++ source, and of both protocols, with line endings normalised. The freeze commit carries the git tag `freeze-2026-12-28`.
+
+The code enforces it: the test years 2020–2023 open only while every frozen file matches its fingerprint (`options_lab/freeze.py`, checked by `period()` in `ingest.py`). New files, such as reports or the demo, may be added; changing a frozen file closes the test period.
+
+If a bug is found during the test run, the fix is logged here with its date, a new freeze is written, and every result affected by the fix is reported both before and after it and flagged as exploratory. Nothing else may change.

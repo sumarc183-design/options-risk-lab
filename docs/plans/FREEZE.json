@@ -1,0 +1,41 @@
+{
+  "frozen_on": "2026-12-28",
+  "files": {
+    "cpp/CMakeLists.txt": "957f6a3b557cc1ce0f83a7fb62f2b9670501811d3101b90485924d31cdd440b5",
+    "cpp/qe.cpp": "27eadc203e570cc7ba34d41b0bb8e689450e606178c0e1f90c91e3d47f78400a",
+    "docs/plans/HEDGING-PROTOCOL.md": "5e530a02d921161a8a13489e4bb38391bb936b663f90906f500b695fcb70e869",
+    "docs/plans/RISK-PROTOCOL.md": "9cb62699cc93afab860edeb8b1b94628dfb8fa7f968df8fe6302567b3c4830a4",
+    "options_lab/__init__.py": "095012c280c45dd6c5097d9f2470565f1c1e5e5305a4e11584783c0935cbef3f",
+    "options_lab/backtest.py": "a3897496cb7d70818f0a175196f43b8ec451bf9224a031670fb764d6c91d0cc4",
+    "options_lab/black_scholes.py": "857db2a15cb421d58839924cf3150f5d464f0cb253a5b3f1839ceecc4d947804",
+    "options_lab/build_native.py": "e41633f7e626757b23b7406f1352d3cfb7fe664dc4e337b2bc66e88b96125ded",
+    "options_lab/clean.py": "7ebbca25cd7f2b8617b8590868521fab7f00282022c8942364f426e75ba17566",
+    "options_lab/coverage.py": "77d16a580d9c73db8e75bffbd1bafb8d071b306ca54c304fa5b061009cde98f2",
+    "options_lab/deltas.py": "259b61f2d571b43c106176f817b18a71a3cbc17a4a89888864cb5d4f0be3b97c",
+    "options_lab/forwards.py": "031d489b244459f45155355a01fd89094a91a64bf7feda65dfdbdc6b40f2392e",
+    "options_lab/freeze.py": "f65ea11abcf610b3b72b69db5b7657ddc6e4167354f532caf636515ef85e8bb4",
+    "options_lab/hedging.py": "e7ef274adaaa4d7a51d3b7fac81cddedf148d74021d4df58bb807137132cc32d",
+    "options_lab/heston.py": "7d96cf41999ec211ae640feaf4065813887169fb0fca7ff59640eff84b16fe7b",
+    "options_lab/heston_fit.py": "236492cdda1d5e89c5f1080d7112d2e6564f4faedbc6ecc0eb41081a2e8cd7f8",
+    "options_lab/ingest.py": "0f218aefc91704147fdca2236eb7d440b24e415926d5d9784cd1721701c9e25f",
+    "options_lab/mc_benchmark.py": "d1cfc3b81467ff6de68ae6b96ecb3dcd3a477691db9997680c03b2cac937a3e6",
+    "options_lab/monte_carlo.py": "41f16c0c508b8641cd9761dc837e940ec35d6d67ee18461f735061e728247892",
+    "options_lab/oos.py": "4e63189764ab112b63b17c5d3489ac234a442e686e1e1be084f0f913faf8ca1e",
+    "options_lab/pilot.py": "95c1f8a89c5315feda3cde9efd1d13207922ebd3fd47ed98dae27553b98fab72",
+    "options_lab/positions.py": "8af5b9e120de653ee50576a6e9cc67b7d0be4f730fd1289bdede157b844db40e",
+    "options_lab/projection.py": "f29e0db402567ca641493c08523d43b78717c7328f3b9ace38691ad3b020858f",
+    "options_lab/rates.py": "f21fc2a5509d8646f0cc4bee3af98b18c11fd045fc699511010d8fd4916a94f4",
+    "options_lab/risk.py": "03bb1f987f439145fe65ec6adfd5612acbb89f73e9f6cc07f9932bf187c2c318",
+    "options_lab/screen.sql": "e8a540de8f65c81b5194824a10edade27d0f0775767d50c2faf1d0a49f4149a2",
+    "options_lab/ssvi.py": "b0a8e33fad1f2f164c484a6f5cb8b7d271e9cd5fdea7732dc5a2d7fdd380e118",
+    "options_lab/ssvi_pilot.py": "fe96767438a4e2d258e14de578089338b09dcd197abe33fba44b88c45d00b08a",
+    "options_lab/svi.py": "311b3313b66f793daaa1d2b5341901bb802ffbf413d7956f45c00e21769e9a86",
+    "options_lab/svi_pilot.py": "0d542a23ffe395da027f2a8233272c96463333e105cec45edec4edb7ac5576ff",
+    "options_lab/tables.py": "b3672ef8d7f02189403abaefcc44c0ed9f050e53241961f0b067ecac0fbd364f",
+    "options_lab/var_models.py": "9589b96e848de8bdeedf7f389a90d392af92fbf670c272bf1ba3ae42e839ef6c"
+  },
+  "recorded": {
+    "pyproject.toml": "281f0b85e0c79a19050a72160a4151f356bcdb6097892a46b65589ac7958e080",
+    "uv.lock": "3e4fbf01e18c2f47b1bc310d4deb5dd48a9935c1def7046daa694cae8a0dd05d"
+  }
+}

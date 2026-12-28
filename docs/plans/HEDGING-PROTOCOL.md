@@ -1,6 +1,6 @@
 # Step 5 protocol: hedging backtest
 
-Written and validated on 26 December 2026; not yet frozen. It completes the "Hedging" section of the [plan](PLAN.md). Once validated and committed, this text applies unchanged to 2019 and then to 2020–2023. Any departure decided after reading those years will be flagged as exploratory.
+Written and validated on 26 December 2026; frozen on 28 December 2026 with the risk protocol and the code (see the last section). It completes the "Hedging" section of the [plan](PLAN.md). Once validated and committed, this text applies unchanged to 2019 and then to 2020–2023. Any departure decided after reading those years will be flagged as exploratory.
 
 ## 1. Question and main hypothesis
 
@@ -124,3 +124,12 @@ The positions, costs, models and measures above do not change between 2015 and 2
 2. The forward cost: 1 basis point, with 0 and 5 as sensitivities.
 3. The main hypothesis: M4 against M2 on the straddle, net of costs.
 4. Exit at 7 calendar days before expiry.
+
+
+## Joint freeze of 28 December 2026
+
+This protocol, the [risk protocol](RISK-PROTOCOL.md) and the code are frozen together on 28 December 2026, after the runs on 2015–2018 and 2019 and before any 2020–2023 data are downloaded. The fingerprints are in [FREEZE.json](FREEZE.json): SHA-256 of every module, SQL rule and C++ source, and of both protocols, with line endings normalised. The freeze commit carries the git tag `freeze-2026-12-28`.
+
+The code enforces it: the test years 2020–2023 open only while every frozen file matches its fingerprint (`options_lab/freeze.py`, checked by `period()` in `ingest.py`). New files, such as reports or the demo, may be added; changing a frozen file closes the test period.
+
+If a bug is found during the test run, the fix is logged here with its date, a new freeze is written, and every result affected by the fix is reported both before and after it and flagged as exploratory. Nothing else may change.
