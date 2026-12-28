@@ -1,0 +1,13 @@
+cmake_minimum_required(VERSION 3.20)
+project(options_lab_lsv LANGUAGES CXX)
+
+find_package(Python 3.12 REQUIRED COMPONENTS Interpreter Development.Module)
+find_package(pybind11 CONFIG REQUIRED)
+pybind11_add_module(_lsv MODULE NO_EXTRAS lsv.cpp)
+target_compile_features(_lsv PRIVATE cxx_std_20)
+if(MSVC)
+    target_compile_options(_lsv PRIVATE /W4 /fp:precise /O2)
+else()
+    target_compile_options(_lsv PRIVATE -Wall -Wextra -Wpedantic -O3)
+endif()
+install(TARGETS _lsv LIBRARY DESTINATION options_lab RUNTIME DESTINATION options_lab)
