@@ -23,7 +23,7 @@ The protocol will specify the portfolio, transaction costs, risk forecasts and e
 
 The intended source is [OptionsDX SPX daily option chains](https://www.optionsdx.com/product/spx-option-chain/). Vendor files, derived datasets and internal audit outputs stay local. The first audit checks trading dates, duplicate contracts, quote consistency and static arbitrage bounds. It also examines whether settlement conventions can be distinguished reliably.
 
-See the [research plan](docs/plans/PLAN.md) for modelling choices, limitations and milestones, and the [hedging protocol](docs/plans/HEDGING-PROTOCOL.md) for step 5.
+See the [research plan](docs/plans/PLAN.md) for modelling choices, limitations and milestones, the [hedging protocol](docs/plans/HEDGING-PROTOCOL.md) for step 5 and the [risk protocol](docs/plans/RISK-PROTOCOL.md) for step 6.
 
 ## Run locally
 
