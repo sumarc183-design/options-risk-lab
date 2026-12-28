@@ -84,3 +84,14 @@ def test_local_vol_barriers_agree_with_the_pde():
 def test_leverage_must_match_the_time_grid():
     with pytest.raises(ValueError):
         lsv.price(model(), HESTON, 1.0, vanillas(), np.ones((3, lsv.NODES)), paths=1_000)
+
+
+def test_leverage_stays_bounded_when_feller_fails():
+    # Truncated variances pile up at zero; without the floor on E[V | X] the leverage reached
+    # 2e4 at the grid edge on two 2017 snapshots.
+    m, spec, h = model(), vanillas(), Heston(0.02, 1.0, 0.04, 1.2, -0.8)
+    lev = lsv.calibrate(m, h, 1.0, spec, paths=20_000)
+    t = lsv.time_grid(spec.times())[:-1]
+    mean_v = h.theta + (h.v0 - h.theta) * np.exp(-h.kappa * t)
+    top = np.max([m.local_vol(np.linspace(-1.5, 1.5, 301), max(u, 1e-4)).max() for u in t])
+    assert lev.max() <= 1.2 * top / np.sqrt(0.01 * mean_v.min())

@@ -124,6 +124,8 @@ void check(const Heston& h, const Grid& g) {
         if (!(g.times[i + 1] > g.times[i])) throw std::invalid_argument("Times must increase");
 }
 
+constexpr double kVarianceFloor = 0.01;  // so L <= 10 sigma_loc / sqrt(mean V)
+
 // Simulate `paths` particles. With calibrate = true, the leverage is estimated step by step
 // from the particles themselves and returned; otherwise `leverage` (n x m) is used.
 Result run(const Heston& h, const Grid& g, const std::vector<double>& fwd_ratio,
@@ -198,8 +200,13 @@ Result run(const Heston& h, const Grid& g, const std::vector<double>& fwd_ratio,
                     if (ev[j] >= 0) carry = ev[j]; else ev[j] = carry;
                 }
                 if (carry < 0) throw std::runtime_error("Kernel regression found no particles");
+                // Floor E[V | X] at a fraction of the mean of V: where truncated variances sit
+                // at zero (far wings, Feller violated) the raw ratio explodes (L ~ 1e4 seen).
+                double vbar = 0;
+                for (double vk : v) vbar += vk;
+                const double v_floor = kVarianceFloor * vbar / static_cast<double>(np);
                 for (std::size_t j = 0; j < m; ++j)
-                    lev_row[j] = local[j] / std::sqrt(std::max(ev[j], 1e-10));
+                    lev_row[j] = local[j] / std::sqrt(std::max(ev[j], std::max(v_floor, 1e-10)));
             }
             std::copy(lev_row.begin(), lev_row.end(), r.leverage.begin() + static_cast<long>(i * m));
         } else {

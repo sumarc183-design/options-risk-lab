@@ -65,16 +65,16 @@ def time_grid(nodes: list[float], max_step: float = MAX_STEP) -> np.ndarray:
     return np.array(edges)
 
 
-def _setup(model: SSVIModel, spec: Spec, max_step: float):
+def _setup(model: SSVIModel, spec: Spec, max_step: float, nodes_x: int = NODES):
     times = time_grid(spec.times(), max_step)
     grid = _lsv.Grid()
     grid.times = times.tolist()
     mids = 0.5 * (times[1:] + times[:-1])
     half = WIDTH * np.sqrt(np.maximum(model.theta(times[1:]), 1e-8)) + 0.01
     low = -half - 0.5 * model.theta(times[1:])
-    step_x = 2 * half / (NODES - 1)
-    grid.x_low, grid.x_step, grid.nodes = low.tolist(), step_x.tolist(), NODES
-    nodes = low[:, None] + step_x[:, None] * np.arange(NODES)[None, :]
+    step_x = 2 * half / (nodes_x - 1)
+    grid.x_low, grid.x_step, grid.nodes = low.tolist(), step_x.tolist(), nodes_x
+    nodes = low[:, None] + step_x[:, None] * np.arange(nodes_x)[None, :]
     grid.local = np.concatenate(
         [model.local_vol(x, t) for x, t in zip(nodes, mids, strict=True)]
     ).tolist()
@@ -106,17 +106,17 @@ def engine_heston(h: Heston, mix: float) -> "_lsv.Heston":
 
 
 def calibrate(model, h: Heston, mix: float, spec: Spec, paths=100_000, seed=1,
-              max_step=MAX_STEP, bandwidth=1.5, scheme=EULER) -> np.ndarray:  # fmt: skip
-    grid, ratio, disc, p, n = _setup(model, spec, max_step)
+              max_step=MAX_STEP, bandwidth=1.5, scheme=EULER, nodes=NODES) -> np.ndarray:  # fmt: skip
+    grid, ratio, disc, p, n = _setup(model, spec, max_step, nodes)
     r = _lsv.run(engine_heston(h, mix), grid, ratio, disc, p, paths, seed, True, [], bandwidth,
                  scheme)  # fmt: skip
-    return np.asarray(r.leverage).reshape(n, NODES)
+    return np.asarray(r.leverage).reshape(n, nodes)
 
 
 def price(model, h: Heston, mix: float, spec: Spec, leverage: np.ndarray, paths=200_000,
-          seed=2, max_step=MAX_STEP, scheme=EULER):  # fmt: skip
-    grid, ratio, disc, p, n = _setup(model, spec, max_step)
-    if leverage.shape != (n, NODES):
+          seed=2, max_step=MAX_STEP, scheme=EULER, nodes=NODES):  # fmt: skip
+    grid, ratio, disc, p, n = _setup(model, spec, max_step, nodes)
+    if leverage.shape != (n, nodes):
         raise ValueError("Leverage grid does not match the time grid")
     lev = leverage.ravel().tolist()
     return _lsv.run(engine_heston(h, mix), grid, ratio, disc, p, paths, seed, False, lev, 1.5,
