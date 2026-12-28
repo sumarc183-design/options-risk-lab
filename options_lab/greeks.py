@@ -104,6 +104,22 @@ def estimators(model, h: Heston, mix: float, c: Contract, leverage, paths=200_00
     return {k: (m, e) for k, m, e in zip(r.names, r.mean, r.error, strict=True)}
 
 
+def adjoint(model, h: Heston, mix: float, c: Contract, leverage, paths=200_000, seed=2,
+            x0=0.0, lam=1.0, w_principal=1.0, w_coupons=0.0, max_step=lsv.MAX_STEP) -> dict:  # fmt: skip
+    """Adjoint (reverse-mode) gradient of the smooth estimator on the price() draws.
+
+    Returns the value and dV/d(x0, lam, v0, kappa, theta, xi, rho) as (mean, error), the
+    kernel xi being mix * h.xi, and "leverage": dV/dL on the (steps x nodes) leverage grid.
+    For the autocall V = w_principal * principal + w_coupons * coupons.
+    """
+    g, ratio, disc, p = setup(model, c, leverage, max_step)
+    r = _greeks.adjoint(kernel_heston(h, mix), g, ratio, disc, p, paths, seed, x0, lam,
+                        w_principal, w_coupons)  # fmt: skip
+    out = {k: (m, e) for k, m, e in zip(r.names, r.mean, r.error, strict=True)}
+    out["leverage"] = np.asarray(r.leverage).reshape(len(g.x_low), g.nodes)
+    return out
+
+
 def pathwise_gamma(model, h: Heston, mix: float, c: Contract, leverage, paths=200_000, seed=2,
                    step_x=5e-3, output="", max_step=lsv.MAX_STEP) -> tuple[float, float]:  # fmt: skip
     """d2V/dx0^2 as the central difference of the pathwise delta (common random numbers)."""

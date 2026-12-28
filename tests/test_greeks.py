@@ -170,3 +170,56 @@ def test_vibrato_agrees_with_the_closed_form_autocall():
             pw, vib = e[f"{greek}_pw_{leg}"], e[f"{greek}_vibrato_{leg}"]
             assert vib[0] == pytest.approx(pw[0], abs=4 * np.hypot(pw[1], vib[1]))
             assert vib[1] >= 0.9 * pw[1]  # the closed form is the lower-variance estimator
+
+
+def _leverage(name, mix):
+    m, c = model(), SHORT[name]
+    return m, c, gk.leverage_for(m, HESTON, mix, c, paths=20_000)
+
+
+@pytest.mark.parametrize("mix", [0.0, 1.0])
+@pytest.mark.parametrize("name", list(SHORT))
+def test_adjoint_equals_forward_mode_and_is_homogeneous(name, mix):
+    m, c, lev = _leverage(name, mix)
+    e = gk.estimators(m, HESTON, mix, c, lev, paths=2000)
+    a = gk.adjoint(m, HESTON, mix, c, lev, paths=2000)
+    suffix = "_principal" if name == "ac" else ""
+    assert a["value"][0] == pytest.approx(e["value" + suffix][0], abs=1e-13)
+    assert a["x0"][0] == pytest.approx(e["delta_pw" + suffix][0], abs=1e-12)
+    assert a["lam"][0] == pytest.approx(e["vega_pw" + suffix][0], abs=1e-12)
+    # l = lam * L(x): the leverage gradient summed against L is the lam derivative.
+    assert (a["leverage"] * lev).sum() == pytest.approx(a["lam"][0], abs=1e-12)
+
+
+@pytest.mark.parametrize("name", ["call", "dnt", "ac"])
+def test_adjoint_matches_bumps_on_heston_inputs_and_single_nodes(name):
+    m, c, lev = _leverage(name, 1.0)
+    paths = 2000
+    a = gk.adjoint(m, HESTON, 1.0, c, lev, paths=paths)
+
+    def v(h=HESTON, leverage=lev):
+        return gk.price(m, h, 1.0, c, leverage, paths=paths).value[0]
+
+    # Small steps: the full-truncation kinks make larger bumps differ (checked down to 1e-10).
+    step = 1e-8
+    for k in ("v0", "kappa", "theta", "xi", "rho"):
+        x = getattr(HESTON, k)
+        fd = (v(replace(HESTON, **{k: x + step})) - v(replace(HESTON, **{k: x - step}))) / (
+            2 * step
+        )
+        assert a[k][0] == pytest.approx(fd, rel=1e-4, abs=1e-6), k
+    g = a["leverage"]
+    for i, j in zip(*np.unravel_index(np.argsort(-abs(g), axis=None)[:3], g.shape), strict=True):
+        up, down = lev.copy(), lev.copy()
+        up[i, j] += 1e-6
+        down[i, j] -= 1e-6
+        assert g[i, j] == pytest.approx((v(leverage=up) - v(leverage=down)) / 2e-6, rel=1e-4)
+
+
+def test_adjoint_of_weighted_autocall_legs():
+    m, c, lev = _leverage("ac", 0.5)
+    e = gk.estimators(m, HESTON, 0.5, c, lev, paths=2000)
+    a = gk.adjoint(m, HESTON, 0.5, c, lev, paths=2000, w_principal=0.3, w_coupons=2.0)
+    for out, key in (("value", "value"), ("x0", "delta_pw"), ("lam", "vega_pw")):
+        expected = 0.3 * e[f"{key}_principal"][0] + 2.0 * e[f"{key}_coupons"][0]
+        assert a[out][0] == pytest.approx(expected, abs=1e-12)
