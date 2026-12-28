@@ -45,9 +45,10 @@ st.caption(
     f"{data['frozen_on']} before the 2020–2023 test data were opened; the test was run once."
 )
 
-overview, hedging, valuation, risk, calibration, pricer = st.tabs(
-    ["Overview", "Hedging", "Valuation", "Market risk", "Heston calibration", "Pricer"]
-)
+overview, hedging, valuation, risk, calibration, exotics, pricer = st.tabs(
+    ["Overview", "Hedging", "Valuation", "Market risk", "Heston calibration",
+     "Exotics and model risk", "Pricer"]
+)  # fmt: skip
 
 # ------------------------------------------------------------------- overview
 with overview:
@@ -375,6 +376,99 @@ with calibration:
         width="stretch",
     )
     st.caption("Daily calibration, warm-started from the previous session.")
+
+# ------------------------------------------------------------------- exotics
+with exotics:
+    ex = data.get("exotics")
+    if not ex:
+        st.info("Step 8 outputs are not in the bundle: run options_lab.exotics and ssr, then "
+                "app.export.")  # fmt: skip
+    else:
+        st.markdown(
+            "Several models reprice the same SPX vanilla surface (SSVI, 64 snapshot dates) and "
+            "still disagree on path-dependent products. The local-stochastic volatility (LSV) "
+            "line runs from pure local volatility (mix 0) to full stochastic volatility (mix 1); "
+            "every point is recalibrated by the particle method to reprice the vanillas. No "
+            "exotic market prices are used: this is model disagreement, not accuracy."
+        )
+        product = st.selectbox("Product", list(logic.PRODUCTS),
+                               format_func=lambda p: logic.PRODUCTS[p][0])  # fmt: skip
+        line = pd.DataFrame(logic.mixing_line(ex["days"], product))
+        band = (
+            alt.Chart(line)
+            .mark_area(color=logic.SLOTS[0], opacity=0.18)
+            .encode(
+                x=alt.X("mix:Q", title="Mixing factor (0 = local vol, 1 = full stochastic vol)"),
+                y=alt.Y("q1:Q", title="Against local vol (bp; coupon: bp a year)"),
+                y2="q3:Q",
+            )
+        )
+        mid = alt.Chart(line).mark_line(color=logic.SLOTS[0], strokeWidth=2, point=True).encode(
+            x="mix:Q", y="median:Q",
+            tooltip=[alt.Tooltip("mix:Q", title="Mix"),
+                     alt.Tooltip("median:Q", title="Median (bp)", format=".1f"),
+                     alt.Tooltip("q1:Q", title="25th pct", format=".1f"),
+                     alt.Tooltip("q3:Q", title="75th pct", format=".1f")])  # fmt: skip
+        st.altair_chart((band + mid).properties(height=320), width="stretch")
+        st.caption("Median and interquartile band over the 60 monthly snapshots of 2015–2019.")
+        dates = [d["date"] for d in ex["days"]]
+        day = st.selectbox("Snapshot date", dates, index=dates.index("2020-03-16"))
+        chosen = next(d for d in ex["days"] if d["date"] == day)
+        st.dataframe(pd.DataFrame(logic.date_prices(chosen)), hide_index=True, width="stretch",
+                     column_config={c: st.column_config.NumberColumn(format="%.2f")
+                                    for c in [v[0] for v in logic.PRODUCTS.values()]})  # fmt: skip
+        st.caption("Values in percent (units: " + "; ".join(
+            f"{v[0]}: {v[1]}" for v in logic.PRODUCTS.values()) + ").")  # fmt: skip
+
+        st.subheader("Smile dynamics: skew stickiness ratio (30-day)")
+        pooled = ex["ssr_pooled"]["2015-2019"]
+        c1, c2, c3 = st.columns(3)
+        c1.metric(
+            "Realised SSR 2015–2019",
+            f"{pooled['ssr']:.2f}",
+            help=f"95% interval [{pooled['ci95'][0]:.2f}, {pooled['ci95'][1]:.2f}]",
+        )
+        c2.metric("Heston (median)", f"{ex['ssr_decision']['heston']['median_ssr']:.2f}")
+        c3.metric("Local vol (median)", f"{ex['ssr_decision']['lv_pde']['median_ssr']:.2f}")
+        years = pd.DataFrame([{"year": y, "ssr": r["ssr"], "low": r["ci95"][0],
+                               "high": r["ci95"][1],
+                               "period": "2015–2019" if int(y) < 2020 else "already read"}
+                              for y, r in ex["ssr_realised"].items()])  # fmt: skip
+        colour = alt.Color("period:N", title=None,
+                           scale=alt.Scale(domain=["2015–2019", "already read"],
+                                           range=[logic.SLOTS[0], logic.MUTED]))  # fmt: skip
+        bars = alt.Chart(years).mark_rule(strokeWidth=2).encode(
+            x=alt.X("year:N", title=None), y=alt.Y("low:Q", title="Realised SSR, 95% interval"),
+            y2="high:Q", color=colour)  # fmt: skip
+        dots = (
+            alt.Chart(years)
+            .mark_point(filled=True, size=80)
+            .encode(
+                x="year:N",
+                y="ssr:Q",
+                color=colour,
+                tooltip=[
+                    alt.Tooltip("year:N"),
+                    alt.Tooltip("ssr:Q", format=".2f"),
+                    alt.Tooltip("low:Q", format=".2f"),
+                    alt.Tooltip("high:Q", format=".2f"),
+                ],
+            )
+        )
+        st.altair_chart((bars + dots).properties(height=280), width="stretch")
+        names = {"lv_pde": "Local vol (PDE)", "heston": "Heston"} | {
+            k: v for k, v in logic.EXOTIC_MODELS.items() if k.startswith("lsv")
+        }
+        st.dataframe(pd.DataFrame([
+            {"Model": names[k], "Median SSR": r["median_ssr"],
+             "25th pct": r["iqr"][0], "75th pct": r["iqr"][1],
+             "Inside the realised 95% interval": "yes" if r["passes"] else "no"}
+            for k, r in ex["ssr_decision"].items()]), hide_index=True, width="stretch")  # fmt: skip
+        st.caption(
+            "Decision rule fixed before the reading: a model passes if its median SSR over the "
+            "monthly 2015–2019 snapshots lies inside the realised 95% interval. No model passes: "
+            "calibrated diffusive models move the ATM volatility too much with the index."
+        )
 
 # -------------------------------------------------------------------- pricer
 with pricer:

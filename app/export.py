@@ -1,7 +1,8 @@
 """Export the frozen runs' results into app/bundle.json, the only input of the demo.
 
 The bundle holds aggregate results and model outputs only: summaries, the daily VaR forecasts
-and realised P&L of the two synthetic books, and the daily Heston parameters. No vendor quote
+and realised P&L of the two synthetic books, the daily Heston parameters, and the step 8
+model prices of exotics and SSR on the snapshot dates. No vendor quote
 is included, so the demo runs without the market data.
 Run: `uv run --frozen python -m app.export`.
 """
@@ -13,6 +14,7 @@ import duckdb
 
 from options_lab import freeze
 from options_lab.ingest import ROOT
+from options_lab.surfaces import STRESS
 
 BUNDLE = Path(__file__).resolve().parent / "bundle.json"
 PERIODS = ("development", "validation", "test")
@@ -69,7 +71,35 @@ def export(root: Path = ROOT) -> dict:
             "risk_series": rounded(series),
             "heston_daily": rounded(heston, 6),
         }
+    bundle["exotics"] = exotics(root)
     return bundle
+
+
+def exotics(root: Path = ROOT) -> dict | None:
+    """Step 8 aggregates: per-date model values, vanilla gaps and SSR; None if not run."""
+    folder = root / "exotics"
+    if not (folder / "prices.json").exists() or not (folder / "ssr.json").exists():
+        return None
+    prices = json.loads((folder / "prices.json").read_text(encoding="utf-8"))
+    ssr = json.loads((folder / "ssr.json").read_text(encoding="utf-8"))
+    stress = {d.isoformat() for d in STRESS}
+    days = [
+        {
+            "date": d["date"],
+            "stress": d["date"] in stress,
+            "values": {m: {p: round(v[0], 6) for p, v in vals.items()}
+                       for m, vals in d["models"].items()},
+            "vanilla_gap_bps": {m: round(g, 2) for m, g in d["vanilla_gap_bps"].items()},
+        }
+        for d in prices["dates"]
+    ]  # fmt: skip
+    models = [
+        {"date": m["date"], **{k: round(v["ssr"], 4) for k, v in m.items() if isinstance(v, dict)}}
+        for m in ssr["models"]
+    ]
+    return {"days": days, "ssr_realised": ssr["realised_by_year"],
+            "ssr_pooled": ssr["realised_pooled"], "ssr_decision": ssr["decision"],
+            "ssr_models": models}  # fmt: skip
 
 
 if __name__ == "__main__":

@@ -97,3 +97,42 @@ def black_greeks(side: str, spot: float, strike: float, t: float, rate: float, v
 def heston_price(side: str, spot: float, strike: float, t: float, rate: float, params: Heston):
     forward = spot * exp(rate * t)
     return float(params.prices(forward, [strike], t, exp(-rate * t), side=side)[0])
+
+
+# ---------------------------------------------------------------- step 8, exotics
+MIXES = (0.0, 0.25, 0.5, 0.75, 1.0)
+LINE = tuple(f"lsv_{m:.2f}" for m in MIXES)
+EXOTIC_MODELS = {"black_scholes": "Black–Scholes (ATM)", "lsv_0.00": "Local vol",
+                 "lsv_0.25": "LSV 0.25", "lsv_0.50": "LSV 0.50", "lsv_0.75": "LSV 0.75",
+                 "lsv_1.00": "LSV 1.00", "heston": "Heston"}  # fmt: skip
+PRODUCTS = {
+    "dip": ("Down-and-in put 100/80, 1 year", "% of spot"),
+    "uoc": ("Up-and-out call 100/120, 6 months", "% of spot"),
+    "dnt": ("Double no-touch 85–115%, 3 months", "% of notional"),
+    "fs": ("Forward-start ATM call, 3 → 6 months", "% of spot"),
+    "ac_coupon": ("Autocall 1 year, fair coupon", "% a year"),
+}
+
+
+def mixing_line(days: list[dict], product: str) -> list[dict]:
+    """Median and quartiles over the monthly dates of (LSV mix - local vol), in bp."""
+    monthly = [d for d in days if not d["stress"]]
+    out = []
+    for mix, key in zip(MIXES, LINE, strict=True):
+        diff = [1e4 * (d["values"][key][product] - d["values"]["lsv_0.00"][product])
+                for d in monthly]  # fmt: skip
+        q1, med, q3 = np.quantile(diff, [0.25, 0.5, 0.75])
+        out.append({"mix": mix, "median": float(med), "q1": float(q1), "q3": float(q3)})
+    return out
+
+
+def date_prices(day: dict) -> list[dict]:
+    """One row per model for a date, values in percent, with the vanilla gap."""
+    rows = []
+    for key, name in EXOTIC_MODELS.items():
+        row = {"Model": name}
+        for p, (label, _) in PRODUCTS.items():
+            row[label] = 100 * day["values"][key][p]
+        row["Vanilla gap (bp)"] = day["vanilla_gap_bps"].get(key)
+        rows.append(row)
+    return rows

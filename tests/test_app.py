@@ -57,6 +57,7 @@ def test_app_runs_without_errors():
     assert not app.exception
     raw = {"Period": list(logic.PERIOD_NAMES), "Position": ["put", "call", "straddle"]}
     raw |= {"Book": ["put", "straddle"], "Hedge": ["m4", "m2"], "Scenarios": ["mc", "fhs"]}
+    raw |= {"Product": list(logic.PRODUCTS), "Snapshot date": ["2015-08-24", "2017-06-01"]}
     for index in range(len(app.selectbox)):
         box = app.selectbox[index]
         for value in raw.get(box.label, []):
@@ -66,3 +67,28 @@ def test_app_runs_without_errors():
     for label, value in (("Side", "put"), ("VaR level", "95%")):
         next(r for r in app.radio if r.label == label).set_value(value).run()
         assert not app.exception, label
+
+
+def day(shift, stress=False):
+    values = {k: {p: 0.01 * (1 + shift) for p in logic.PRODUCTS} for k in logic.EXOTIC_MODELS}
+    values["lsv_1.00"]["dip"] += 0.002
+    return {
+        "date": "d",
+        "stress": stress,
+        "values": values,
+        "vanilla_gap_bps": {k: 1.0 for k in logic.EXOTIC_MODELS if k != "black_scholes"},
+    }
+
+
+def test_mixing_line_is_relative_to_local_vol_and_skips_stress_dates():
+    days = [day(0.0), day(1.0), day(5.0, stress=True)]
+    out = logic.mixing_line(days, "dip")
+    assert out[0]["median"] == 0.0 and out[-1]["median"] == pytest.approx(20.0)
+    assert [r["mix"] for r in out] == list(logic.MIXES)
+
+
+def test_date_prices_in_percent():
+    rows = logic.date_prices(day(0.0))
+    assert len(rows) == len(logic.EXOTIC_MODELS)
+    bs = next(r for r in rows if r["Model"].startswith("Black"))
+    assert bs[logic.PRODUCTS["dip"][0]] == pytest.approx(1.0) and bs["Vanilla gap (bp)"] is None
