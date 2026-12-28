@@ -1,0 +1,72 @@
+# Step 9 plan: Monte Carlo Greeks of exotics — pathwise, likelihood ratio, vibrato and adjoint (AAD)
+
+Written and validated on 28 December 2026. It extends the [step 8 plan](EXOTICS-PLAN.md) and reuses its surfaces, models and products. The frozen hedging and risk study is not changed: this step adds new modules only, and the step 8 engine keeps its outputs (new options are off by default).
+
+## 1. Questions
+
+1. **Estimators.** For the step 8 exotics, which Monte Carlo estimator of delta, gamma and vega gives the smallest error for a given computing time: bump-and-revalue, pathwise, likelihood ratio, or vibrato? Where does each one fail? Pathwise needs a payoff that is smooth along the path; barriers, the double no-touch and the autocall trigger are not.
+2. **Adjoint differentiation.** Can one backward pass give the sensitivity of an exotic price to every input of the model, including the whole local volatility grid and through it the SSVI parameters, at a fixed multiple of the cost of one price, independent of the number of inputs?
+3. **Greeks model risk.** Step 8 showed that models agreeing on vanillas disagree on exotic prices. Do they also disagree on the hedge ratios (delta and the vega by maturity bucket) of the same exotics, and by how much?
+
+There are no exotic market prices, so there is no empirical test here. Accuracy is measured against references: the PDE where it applies, and otherwise very long runs.
+
+## 2. Estimators
+
+| Estimator | Idea | Needs |
+|---|---|---|
+| Bump-and-revalue | Central finite difference, common random numbers | Nothing; cost grows with the number of inputs |
+| Pathwise | Differentiate the simulated payoff along each path | A payoff that is Lipschitz along the path |
+| Likelihood ratio | Differentiate the density, not the payoff: weight the payoff by a score | The density of a simulation step (Gaussian under Euler) |
+| Vibrato (Giles) | Pathwise up to the step before a discontinuity, likelihood ratio on the last step | Both of the above |
+| Adjoint (AAD) | The pathwise or vibrato estimator, computed by a reverse sweep over each path | The same as the estimator; the cost no longer grows with the number of inputs |
+
+Making the payoffs smooth enough for pathwise and adjoint methods:
+- **Continuous barriers and the double no-touch.** The step 8 engine draws a uniform against the Brownian-bridge crossing probability. The new estimator replaces that draw by its conditional expectation: each path carries its survival weight, the product of (1 − p) over the steps. The price is unbiased and the same in expectation, the payoff becomes smooth in the path, and it is checked against the current engine.
+- **Autocall trigger and the 70% capital barrier.** These are digital at the observation dates, so vibrato applies there: likelihood ratio on the step that ends at each observation, pathwise elsewhere.
+- **Vanilla calls and the forward start.** Pathwise applies directly. A vanilla call is the analytic and PDE check.
+
+Second order: gamma uses likelihood ratio on the first step combined with pathwise (LR–pathwise), and bump of the adjoint delta as a cross-check.
+
+## 3. Adjoint implementation
+
+- **What.** A hand-written adjoint of the C++ Monte Carlo kernel (`cpp/greeks/`, a separate build). Each path is simulated forward with its states stored, then swept backward, accumulating the adjoints of the inputs. The inputs are the spot, the local volatility grid (every step × node value) and the Heston parameters. Writing the adjoint by hand, without an operator-overloading tape, shows the method itself and keeps memory per path small.
+- **Models.** Local volatility, and LSV with the leverage frozen at its calibrated value: the usual desk shortcut. For LSV, Greeks that include the re-calibration of the leverage are obtained by bump-and-revalue of the whole calibration (common random numbers) and compared with the frozen-leverage Greeks. The gap between the two is itself a result.
+- **Chain to the market.** The sensitivity to the local volatility grid is mapped to the SSVI parameters (θ by tenor, ρ, η, γ) through the analytic derivatives of the closed-form Dupire map in `localvol.py`, and then to vega by maturity bucket.
+- **Checks, written as tests.** The adjoint equals the pathwise (forward-mode) derivative to rounding error on every input. The adjoint equals bump-and-revalue with common random numbers within Monte Carlo noise. Delta and gamma of vanillas match Black–Scholes on a flat surface and the PDE under local volatility. Barrier and double no-touch Greeks match the PDE under local volatility. The vega buckets sum to the parallel vega.
+
+## 4. Benchmark
+
+- **Dates.** Three snapshots: one quiet (2017-06-01) and two stress (2018-02-05, 2020-03-16).
+- **References.** The PDE Greeks under local volatility (vanilla, down-and-in put, up-and-out call, double no-touch). For the forward start and the autocall, bump-and-revalue with 20 million paths.
+- **Measures, by product, Greek and estimator.** Bias against the reference, standard error, and efficiency (variance × CPU time; lower is better). For the adjoint: run time divided by the time of one price, and its growth with the number of inputs, from 1 to the full grid, against bump-and-revalue.
+
+## 5. Greeks model risk
+
+On the 60 monthly snapshots of 2015–2019, for each of the five exotics:
+- **Delta and gamma** under local volatility, LSV at mixes 0.5 and 1 (frozen leverage), Heston, and Black–Scholes as a reference.
+- **Vega by SSVI maturity bucket** under local volatility and LSV.
+- **Spread** of each Greek across models, set beside the spread of the price from step 8.
+
+## 6. Tasks, one commit each
+
+1. The smooth estimator in the engine (conditional barrier survival, vibrato at the autocall dates), with the check that prices are unchanged in expectation.
+2. Bump-and-revalue, likelihood-ratio and pathwise Greeks, and the PDE reference Greeks.
+3. The hand-written adjoint of the local volatility and frozen-leverage LSV kernel, with its tests.
+4. The chain to the SSVI parameters and the vega buckets.
+5. The estimator benchmark: bias, error, efficiency and adjoint cost.
+6. Greeks model risk on the 60 snapshots.
+7. Report section and demo tab.
+
+## 7. Limitations to state
+
+- The adjoint differentiates the discretized model at a fixed time grid: Euler bias carries over to the Greeks, and is measured against the PDE.
+- The LSV Greeks keep the leverage frozen; full re-calibration Greeks come from bump-and-revalue only.
+- References for the forward start and the autocall are themselves Monte Carlo.
+- Hedge ratios are compared between models, not tested on market P&L, since there are no exotic market prices.
+
+## 8. Choices validated on 28 December 2026
+
+1. The estimators of section 2, with conditional survival for barriers and vibrato for the autocall.
+2. A hand-written adjoint in C++, for local volatility and frozen-leverage LSV; full re-calibration Greeks by bump only.
+3. The benchmark of section 4: three dates, with the PDE and 20-million-path references.
+4. Greeks model risk on the 60 monthly snapshots, with the vega bucketed by SSVI maturity.
