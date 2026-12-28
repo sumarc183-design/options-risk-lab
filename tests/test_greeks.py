@@ -104,3 +104,69 @@ def test_contracts_are_checked():
         gk.price(m, HESTON, 0.0, c, gk.leverage_for(m, HESTON, 0.0, c, paths=2), paths=100)
     with pytest.raises(ValueError):
         gk.price(m, HESTON, 0.0, SHORT["dnt"], np.ones((2, lsv.NODES)), paths=100)
+
+
+# ------------------------------------------------------------------ task 2: estimators
+
+
+def black(t, vol=0.2, k=1.0, x0=0.0):
+    m = flat()
+    f, d = float(m.forward(t) / m.spot) * np.exp(x0), float(m.discount(t))
+    d1 = (np.log(f / k) + 0.5 * vol * vol * t) / (vol * np.sqrt(t))
+    delta = d * f * norm.cdf(d1)  # dV/dx0 = S dC/dS in fractions of S0
+    vega = d * f * norm.pdf(d1) * np.sqrt(t) * vol  # dV/dlambda, sigma -> lambda sigma
+    gamma = d * f * norm.pdf(d1) / (vol * np.sqrt(t))  # S^2 d2C/dS2 / S0
+    return delta, vega, gamma + delta  # dxx = S^2 Gamma + S Delta
+
+
+def test_estimators_on_black_scholes():
+    m, c = flat(), gk.Contract("call", 0.5)
+    lev = gk.leverage_for(m, HESTON, 0.0, c, paths=2)
+    e = gk.estimators(m, HESTON, 0.0, c, lev, paths=100_000)
+    delta, vega, dxx = black(0.5)
+    for key, exact, slack in (("delta_pw", delta, 2e-3), ("vega_pw", vega, 2e-3),
+                              ("delta_lr", delta, 0.0), ("vega_lr", vega, 0.0),
+                              ("dxx_lr", dxx, 0.0)):  # fmt: skip
+        mean, err = e[key]
+        assert mean == pytest.approx(exact, abs=4 * err + slack), key
+    assert e["delta_lr"][1] > 10 * e["delta_pw"][1]  # the first-step score is costly
+    gamma, err = gk.pathwise_gamma(m, HESTON, 0.0, c, lev, paths=100_000)
+    assert gamma == pytest.approx(dxx, abs=4 * err + 0.02 * dxx)
+
+
+@pytest.mark.parametrize("name", list(SHORT))
+def test_pathwise_equals_bump_and_revalue(name):
+    m, c = model(), SHORT[name]
+    lev = gk.leverage_for(m, HESTON, 1.0, c, paths=20_000)
+    e = gk.estimators(m, HESTON, 1.0, c, lev, paths=20_000)
+    b = gk.bump(m, HESTON, 1.0, c, lev, paths=20_000, step_x=1e-4, step_lam=1e-4)
+    suffix = "_principal" if name == "ac" else ""
+    for key, greek in (("delta_pw", "delta"), ("vega_pw", "vega")):
+        mean, err = e[key + suffix]
+        assert b[greek] == pytest.approx(mean, abs=0.2 * err + 1e-4), key
+
+
+def regular():
+    return model(gamma=0.0, eta=0.3)  # SSVI skew flat in maturity: local vol regular at t = 0
+
+
+@pytest.mark.parametrize("name", ["call", "dip", "uoc", "dnt"])
+def test_monte_carlo_greeks_match_the_pde_on_a_regular_surface(name):
+    m, c = regular(), SHORT[name]
+    ref = gk.pde_reference(m, c)
+    lev = gk.leverage_for(m, HESTON, 0.0, c, paths=2)
+    e = gk.estimators(m, HESTON, 0.0, c, lev, paths=100_000)
+    for key, greek in (("delta_pw", "delta"), ("vega_pw", "vega")):
+        mean, err = e[key]
+        assert mean == pytest.approx(ref[greek], abs=4 * err + 0.02 * abs(ref[greek])), key
+
+
+def test_vibrato_agrees_with_the_closed_form_autocall():
+    m, c = model(), SHORT["ac"]
+    lev = gk.leverage_for(m, HESTON, 0.5, c, paths=20_000)
+    e = gk.estimators(m, HESTON, 0.5, c, lev, paths=40_000)
+    for leg in ("principal", "coupons"):
+        for greek in ("delta", "vega"):
+            pw, vib = e[f"{greek}_pw_{leg}"], e[f"{greek}_vibrato_{leg}"]
+            assert vib[0] == pytest.approx(pw[0], abs=4 * np.hypot(pw[1], vib[1]))
+            assert vib[1] >= 0.9 * pw[1]  # the closed form is the lower-variance estimator
