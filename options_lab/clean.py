@@ -7,7 +7,7 @@ from tempfile import TemporaryDirectory
 
 import duckdb
 
-from .ingest import ROOT, YEARS, digest, export
+from .ingest import PIPELINE, ROOT, digest, export, period
 
 SQL = Path(__file__).with_name("screen.sql")
 
@@ -38,8 +38,7 @@ def screen(db) -> dict:
 
 
 def clean(year: int, root: Path = ROOT) -> Path:
-    if year not in YEARS:
-        raise ValueError("Development only: select 2015–2018")
+    period([year])
     staging = root / "staging" / str(year)
     src = staging / "quotes.parquet"
     manifest = json.loads((staging / "manifest.json").read_text(encoding="utf-8"))
@@ -84,5 +83,5 @@ def clean(year: int, root: Path = ROOT) -> Path:
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("year", type=int, choices=YEARS)
+    parser.add_argument("year", type=int, choices=PIPELINE)
     print(clean(parser.parse_args().year))

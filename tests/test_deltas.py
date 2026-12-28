@@ -116,8 +116,9 @@ def test_warm_start_outside_bounds_is_clipped():
 
 
 def test_refuses_test_years():
-    with pytest.raises(ValueError, match="Development only"):
-        deltas.load_smiles([2019])
+    for years in ([2020], [2018, 2019]):
+        with pytest.raises(ValueError, match="Development"):
+            deltas.load_smiles(years)
 
 
 def test_black_greeks_match_finite_differences():

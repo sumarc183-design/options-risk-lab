@@ -21,7 +21,7 @@ import numpy as np
 
 from . import tables
 from .hedging import hedge
-from .ingest import ROOT
+from .ingest import ROOT, hedging_folder
 
 MODELS = ("m0", "m1", "m2", "m3", "m4")
 MAIN = {"prices": "net", "hedge_bp": 1.0, "every": 1}
@@ -266,8 +266,9 @@ def summarize(db) -> dict:
     return report
 
 
-def run(root: Path = ROOT) -> dict:
-    folder = root / "hedging"
+def run(years, root: Path = ROOT) -> dict:
+    years = sorted(set(years))
+    folder = hedging_folder(root, years)
     with duckdb.connect(config={"threads": 2}) as db:
         for table in ("positions", "marks", "exits", "forwards", "deltas"):
             db.read_parquet(str(folder / f"{table}.parquet")).create_view(table)
@@ -327,5 +328,6 @@ def headline(report) -> list[str]:
 
 
 if __name__ == "__main__":
-    argparse.ArgumentParser(description=__doc__.splitlines()[0]).parse_args()
-    print("\n".join(headline(run())))
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("years", nargs="+", type=int)
+    print("\n".join(headline(run(parser.parse_args().years))))

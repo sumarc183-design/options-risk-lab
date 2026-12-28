@@ -8,7 +8,7 @@ from pathlib import Path
 import duckdb
 import numpy as np
 
-from .ingest import ROOT, YEARS, digest
+from .ingest import PIPELINE, ROOT, digest, period
 from .svi import calendar_gap, calibrate
 
 
@@ -55,8 +55,7 @@ def near_bounds(params):
 
 
 def run(year: int, root: Path = ROOT):
-    if year not in YEARS:
-        raise ValueError("Development only: select 2015–2018")
+    period([year])
     folder = root / "pilot" / str(year)
     path = folder / "parity_iv.parquet"
     with duckdb.connect() as db:
@@ -98,5 +97,5 @@ def save_diagnostics(folder, year, records, checksum):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("year", type=int, choices=YEARS)
+    parser.add_argument("year", type=int, choices=PIPELINE)
     print(run(parser.parse_args().year))

@@ -1,4 +1,4 @@
-"""Convert one development year of end-of-day chains into typed Parquet."""
+"""Convert one year of end-of-day chains into typed Parquet."""
 
 import argparse
 import hashlib
@@ -10,7 +10,10 @@ from tempfile import TemporaryDirectory
 import duckdb
 import QuantLib as ql
 
-YEARS = range(2015, 2019)
+DEVELOPMENT = range(2015, 2019)
+VALIDATION = range(2019, 2020)
+YEARS = DEVELOPMENT  # modules outside the hedging study stay on development data
+PIPELINE = range(DEVELOPMENT.start, VALIDATION.stop)  # years the data pipeline may process
 # Cboe national day of mourning. Other unexpected dates must still stop ingestion.
 CONFIRMED_CLOSURES = {date(2018, 12, 5)}
 EARLY = {
@@ -22,6 +25,9 @@ EARLY = {
     "2018-07-03",
     "2018-11-23",
     "2018-12-24",
+    "2019-07-03",
+    "2019-11-29",
+    "2019-12-24",
 }
 ROOT = Path(__file__).resolve().parents[1] / "data"
 
@@ -37,9 +43,22 @@ def sessions(year: int) -> set[date]:
     return result
 
 
+def period(years) -> str:
+    """Name the single study period that holds `years`: development or validation."""
+    chosen = set(years)
+    if chosen and chosen <= set(DEVELOPMENT):
+        return "development"
+    if chosen and chosen <= set(VALIDATION):
+        return "validation"
+    raise ValueError("Development years 2015–2018 or validation year 2019 only, never both")
+
+
+def hedging_folder(root: Path, years) -> Path:
+    return root / "hedging" / period(years)
+
+
 def sources(root: Path, year: int) -> list[Path]:
-    if year not in YEARS:
-        raise ValueError("Development only: select 2015–2018")
+    period([year])
     folder = root / "raw" / f"spx_eod_{year}"
     files = [folder / f"spx_eod_{year}{m:02d}.txt" for m in range(1, 13)]
     for path in files:
@@ -151,5 +170,5 @@ def ingest(year: int, root: Path = ROOT) -> Path:
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("year", type=int, choices=YEARS)
+    parser.add_argument("year", type=int, choices=PIPELINE)
     print(ingest(parser.parse_args().year))

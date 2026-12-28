@@ -1,10 +1,11 @@
 import json
 from datetime import date, timedelta
+from pathlib import Path
 
 import duckdb
 import pytest
 
-from options_lab.ingest import ingest, sessions, sources
+from options_lab.ingest import hedging_folder, ingest, period, sessions, sources
 
 
 @pytest.fixture
@@ -25,11 +26,21 @@ def raw(tmp_path):
     return tmp_path
 
 
-@pytest.mark.parametrize("year", [2014, 2019, 2020, 2021, 2022, 2023])
+@pytest.mark.parametrize("year", [2014, 2020, 2021, 2022, 2023])
 def test_guard_before_file_access(tmp_path, year):
     with pytest.raises(ValueError, match="Development"):
         ingest(year, tmp_path)
     assert not list(tmp_path.iterdir())
+
+
+def test_periods_and_validation_year():
+    assert period([2015, 2018]) == "development" and period([2019]) == "validation"
+    for years in ([], [2018, 2019], [2020]):
+        with pytest.raises(ValueError, match="Development"):
+            period(years)
+    assert hedging_folder(Path("d"), [2019]) == Path("d") / "hedging" / "validation"
+    with pytest.raises(FileNotFoundError):  # 2019 passes the guard, then needs its files
+        sources(Path("missing"), 2019)
 
 
 def test_complete_read_and_rerun(raw):

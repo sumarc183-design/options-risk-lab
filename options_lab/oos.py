@@ -22,7 +22,7 @@ from scipy.special import ndtr
 
 from . import tables
 from .deltas import atm_vol, load_smiles, strike_vol, validate
-from .ingest import ROOT, YEARS
+from .ingest import ROOT, hedging_folder, period
 
 HORIZONS = (0, 1, 5)  # 0: same-session fit on all screened contracts, as a reference
 ORDER = 768
@@ -110,9 +110,8 @@ def price_day(base_day, spot_t, later, smiles_t, model):
 
 def run(years, root: Path = ROOT) -> dict:
     years = sorted(set(years))
-    if not years or any(y not in YEARS for y in years):
-        raise ValueError("Development only: select 2015–2018")
-    folder = root / "hedging"
+    period(years)
+    folder = hedging_folder(root, years)
     with duckdb.connect() as db:
         sessions = calendar(db, years, root)
         quotes = targets(db, years, root)
@@ -166,11 +165,11 @@ def run(years, root: Path = ROOT) -> dict:
 
 def summarize(db) -> list[dict]:
     out = []
-    for period in (
+    for span in (
         "all",
         *db.execute("SELECT DISTINCT year(base_date) FROM oos ORDER BY 1").fetchall(),
     ):
-        where = "" if period == "all" else f"WHERE year(base_date) = {period[0]}"
+        where = "" if span == "all" else f"WHERE year(base_date) = {span[0]}"
         for h, n, *stats in db.execute(f"""
             SELECT horizon, count(*),
                    sqrt(avg(m1 * m1)), sqrt(avg(m2 * m2)), sqrt(avg(heston * heston)),
@@ -181,7 +180,7 @@ def summarize(db) -> list[dict]:
             labels = ("rmse", "median_abs", "mean")
             out.append(
                 {
-                    "period": period if period == "all" else period[0],
+                    "period": span if span == "all" else span[0],
                     "horizon": h,
                     "n": n,
                     **{

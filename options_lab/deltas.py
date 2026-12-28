@@ -34,7 +34,7 @@ from scipy.special import ndtr
 from . import heston_fit
 from .hedging import black_delta, heston_deltas
 from .heston import Heston
-from .ingest import ROOT, YEARS, digest
+from .ingest import ROOT, digest, hedging_folder, period
 from .svi import Smile
 
 TENOR = 30 / 365
@@ -45,8 +45,7 @@ FIELDS = ("v0", "kappa", "theta", "xi", "rho")
 
 def _check_years(years):
     years = sorted(set(years))
-    if not years or any(y not in YEARS for y in years):
-        raise ValueError("Development only: select 2015–2018")
+    period(years)
     return years
 
 
@@ -262,7 +261,7 @@ COLUMNS = (
 
 def run(years, root: Path = ROOT, refit: bool = False) -> dict:
     years = _check_years(years)
-    out = root / "hedging"
+    out = hedging_folder(root, years)
     fits = out / "heston_daily.parquet"
     with duckdb.connect() as db:
         if refit or not fits.exists():

@@ -9,7 +9,7 @@ from tempfile import TemporaryDirectory
 import duckdb
 
 from .black_scholes import European
-from .ingest import ROOT, YEARS, digest, export
+from .ingest import PIPELINE, ROOT, digest, export, period
 
 # A - D*K must lie inside [call_bid - put_ask, call_ask - put_bid].
 FIT = """
@@ -82,8 +82,7 @@ def fit(db) -> dict:
 
 
 def run(year: int, root: Path = ROOT) -> dict:
-    if year not in YEARS:
-        raise ValueError("Development only: select 2015–2018")
+    period([year])
     folder = root / "processed" / str(year)
     quality = json.loads((folder / "quality.json").read_text(encoding="utf-8"))
     out = root / "pilot" / str(year)
@@ -116,5 +115,5 @@ def run(year: int, root: Path = ROOT) -> dict:
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("year", type=int, choices=YEARS)
+    parser.add_argument("year", type=int, choices=PIPELINE)
     print(run(parser.parse_args().year))

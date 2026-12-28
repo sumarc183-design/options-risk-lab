@@ -15,7 +15,7 @@ from pathlib import Path
 
 import duckdb
 
-from .ingest import ROOT, YEARS
+from .ingest import ROOT, hedging_folder, period
 
 TARGETS = {"put": 0.95, "straddle": 1.0, "call": 1.03}
 TENOR, WINDOW, EXIT_DAYS, WAIT, TOLERANCE = 30, 5, 7, 3, 0.005
@@ -23,8 +23,7 @@ TENOR, WINDOW, EXIT_DAYS, WAIT, TOLERANCE = 30, 5, 7, 3, 0.005
 
 def load(db, years, root: Path = ROOT):
     years = sorted(set(years))
-    if not years or any(y not in YEARS for y in years):
-        raise ValueError("Development only: select 2015–2018")
+    period(years)
     if years != list(range(years[0], years[-1] + 1)):
         raise ValueError("Expected consecutive years")
     for view, sub, name in (
@@ -170,7 +169,7 @@ def track(db) -> dict:
 
 
 def run(years, root: Path = ROOT) -> dict:
-    out = root / "hedging"
+    out = hedging_folder(root, years)
     out.mkdir(parents=True, exist_ok=True)
     with duckdb.connect(config={"threads": 2}) as db:
         load(db, years, root)

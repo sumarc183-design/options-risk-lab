@@ -20,7 +20,7 @@ from pathlib import Path
 import duckdb
 
 from . import rates
-from .ingest import ROOT, YEARS
+from .ingest import ROOT, hedging_folder, period
 
 NEAREST, MIN_STRIKES, MAX_SPREAD = 6, 3, 0.20
 
@@ -89,9 +89,8 @@ def check(db) -> dict:
 
 def run(years, root: Path = ROOT) -> dict:
     years = sorted(set(years))
-    if not years or any(y not in YEARS for y in years):
-        raise ValueError("Development only: select 2015–2018")
-    out = root / "hedging"
+    period(years)
+    out = hedging_folder(root, years)
     with duckdb.connect(config={"threads": 2}) as db:
         db.read_parquet(
             [str(root / "staging" / str(y) / "quotes.parquet") for y in years]
