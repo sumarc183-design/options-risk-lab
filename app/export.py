@@ -2,8 +2,8 @@
 
 The bundle holds aggregate results and model outputs only: summaries, the daily VaR forecasts
 and realised P&L of the two synthetic books, the daily Heston parameters, and the step 8
-model prices of exotics and SSR on the snapshot dates. No vendor quote
-is included, so the demo runs without the market data.
+model prices of exotics and SSR on the snapshot dates, and the step 9 Greeks by model and the
+estimator benchmark summary. No vendor quote is included, so the demo runs without the market data.
 Run: `uv run --frozen python -m app.export`.
 """
 
@@ -12,7 +12,7 @@ from pathlib import Path
 
 import duckdb
 
-from options_lab import freeze
+from options_lab import freeze, greeks_bench
 from options_lab.ingest import ROOT
 from options_lab.surfaces import STRESS
 
@@ -72,6 +72,7 @@ def export(root: Path = ROOT) -> dict:
             "heston_daily": rounded(heston, 6),
         }
     bundle["exotics"] = exotics(root)
+    bundle["greeks"] = greeks(root)
     return bundle
 
 
@@ -100,6 +101,31 @@ def exotics(root: Path = ROOT) -> dict | None:
     return {"days": days, "ssr_realised": ssr["realised_by_year"],
             "ssr_pooled": ssr["realised_pooled"], "ssr_decision": ssr["decision"],
             "ssr_models": models}  # fmt: skip
+
+
+def greeks(root: Path = ROOT) -> dict | None:
+    """Step 9 aggregates: Greeks by model per date and contract, benchmark summary; None if
+    not run."""
+    folder = root / "greeks"
+    if not (folder / "model_risk.json").exists() or not (folder / "benchmark.json").exists():
+        return None
+    risk = json.loads((folder / "model_risk.json").read_text(encoding="utf-8"))
+    bench = json.loads((folder / "benchmark.json").read_text(encoding="utf-8"))
+    stress = {d.isoformat() for d in STRESS}
+    cases = [
+        {
+            "date": c["date"],
+            "product": c["product"],
+            "stress": c["date"] in stress,
+            "tenors": [round(t, 4) for t in c["tenors"]],
+            "greeks": {m: {g: round(v[0], 6) for g, v in r.items() if g != "vega_buckets"}
+                       for m, r in c["models"].items()},
+            "buckets": {m: [round(b[0], 6) for b in r["vega_buckets"]]
+                        for m, r in c["models"].items() if "vega_buckets" in r},
+        }
+        for c in risk["cases"]
+    ]  # fmt: skip
+    return {"cases": cases, "benchmark": greeks_bench.summary(bench)}
 
 
 if __name__ == "__main__":

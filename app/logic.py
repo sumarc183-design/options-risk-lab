@@ -136,3 +136,58 @@ def date_prices(day: dict) -> list[dict]:
         row["Vanilla gap (bp)"] = day["vanilla_gap_bps"].get(key)
         rows.append(row)
     return rows
+
+
+# ---------------------------------------------------------------- step 9, Greeks
+GREEK_MODELS = {"lv": "Local vol", "lsv_0.50": "LSV 0.5", "lsv_1.00": "LSV 1",
+                "heston": "Heston", "black_scholes": "Black–Scholes"}  # fmt: skip
+GREEK_PRODUCTS = {
+    "dip": "Down-and-in put 100/80, 1 year",
+    "uoc": "Up-and-out call 100/120, 6 months",
+    "dnt": "Double no-touch 85–115%, 3 months",
+    "fs": "Forward-start ATM call, 3 → 6 months",
+    "ac": "Autocall note 1 year (coupon fixed at the local-vol fair coupon)",
+}
+GREEK_COLUMNS = {"value": "Value", "delta": "Delta", "delta_1pct": "Delta, 1% move",
+                 "dxx_1pct": "Gamma, 1% move", "vega_parallel": "Parallel vega"}  # fmt: skip
+ESTIMATOR_NAMES = {"pathwise": "Pathwise", "adjoint": "Adjoint", "bump_smooth": "Bump, smooth",
+                   "bump_raw": "Bump, raw", "likelihood_ratio": "Likelihood ratio",
+                   "vibrato": "Vibrato (autocall)", "pathwise_gamma": "Pathwise gamma"}  # fmt: skip
+
+
+def delta_by_model(cases: list[dict], product: str, greek: str = "delta") -> list[dict]:
+    """Median and quartiles over the monthly dates of a Greek, one row per model."""
+    monthly = [c for c in cases if c["product"] == product and not c["stress"]]
+    out = []
+    for key, name in GREEK_MODELS.items():
+        v = [c["greeks"][key][greek] for c in monthly]
+        q1, med, q3 = np.quantile(v, [0.25, 0.5, 0.75])
+        out.append({"Model": name, "median": float(med), "q1": float(q1), "q3": float(q3)})
+    return out
+
+
+def date_greeks(cases: list[dict], date: str, product: str) -> list[dict]:
+    """One row per model for a date and contract; parallel vega on the LSV line only."""
+    case = next(c for c in cases if c["date"] == date and c["product"] == product)
+    return [{"Model": name, **{label: case["greeks"][key].get(g)
+                               for g, label in GREEK_COLUMNS.items()}}
+            for key, name in GREEK_MODELS.items()]  # fmt: skip
+
+
+def bucket_rows(cases: list[dict], date: str, product: str) -> list[dict]:
+    """Long format: one row per SSVI tenor and LSV-line model."""
+    case = next(c for c in cases if c["date"] == date and c["product"] == product)
+    return [{"Tenor (years)": t, "Model": GREEK_MODELS[m], "Vega": v}
+            for m, vs in case["buckets"].items() for t, v in zip(case["tenors"], vs, strict=True)]  # fmt: skip
+
+
+def efficiency_rows(benchmark: dict) -> list[dict]:
+    """Median variance x time relative to pathwise (delta, vega) or the smooth bump (gamma)."""
+    rows = []
+    for key, name in ESTIMATOR_NAMES.items():
+        row = {"Estimator": name}
+        for greek, label in (("delta", "Delta"), ("vega", "Vega"), ("dxx", "Gamma")):
+            r = benchmark["estimators"].get(f"{key}/{greek}")
+            row[label] = r["relative_efficiency"][0] if r else None
+        rows.append(row)
+    return rows

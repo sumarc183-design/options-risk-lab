@@ -45,9 +45,9 @@ st.caption(
     f"{data['frozen_on']} before the 2020–2023 test data were opened; the test was run once."
 )
 
-overview, hedging, valuation, risk, calibration, exotics, pricer = st.tabs(
+overview, hedging, valuation, risk, calibration, exotics, greeks_tab, pricer = st.tabs(
     ["Overview", "Hedging", "Valuation", "Market risk", "Heston calibration",
-     "Exotics and model risk", "Pricer"]
+     "Exotics and model risk", "Greeks and adjoint", "Pricer"]
 )  # fmt: skip
 
 # ------------------------------------------------------------------- overview
@@ -468,6 +468,74 @@ with exotics:
             "Decision rule fixed before the reading: a model passes if its median SSR over the "
             "monthly 2015–2019 snapshots lies inside the realised 95% interval. No model passes: "
             "calibrated diffusive models move the ATM volatility too much with the index."
+        )
+
+# -------------------------------------------------------------------- Greeks
+with greeks_tab:
+    gk = data.get("greeks")
+    if not gk:
+        st.info("Step 9 outputs are not in the bundle: run options_lab.greeks_bench and "
+                "greeks_risk, then app.export.")  # fmt: skip
+    else:
+        st.markdown(
+            "Monte Carlo Greeks of the step 8 exotics. A smooth estimator (Brownian-bridge "
+            "barrier survival, one-step survival for the autocall) makes pathwise derivatives "
+            "valid; a hand-written adjoint gives the derivative in every node of the leverage "
+            "grid for about 1.25 prices, chained to vega by SSVI maturity bucket. The models "
+            "below reprice the same vanillas, and still hedge differently."
+        )
+        product = st.selectbox("Contract", list(logic.GREEK_PRODUCTS),
+                               format_func=logic.GREEK_PRODUCTS.get, key="greeks_product")  # fmt: skip
+        rows = pd.DataFrame(logic.delta_by_model(gk["cases"], product))
+        order = list(logic.GREEK_MODELS.values())
+        x = alt.X("Model:N", sort=order, title=None, axis=alt.Axis(labelAngle=0))
+        colour = alt.condition(alt.datum.Model == "Black–Scholes", alt.value(logic.SLOTS[1]),
+                               alt.value(logic.SLOTS[0]))  # fmt: skip
+        band = alt.Chart(rows).mark_rule(strokeWidth=8, opacity=0.3).encode(
+            x=x, y=alt.Y("q1:Q", title="Delta, dV/dlog S (fraction of spot)"), y2="q3:Q",
+            color=colour)  # fmt: skip
+        dots = alt.Chart(rows).mark_point(filled=True, size=90).encode(
+            x=x, y="median:Q", color=colour,
+            tooltip=[alt.Tooltip("Model:N"),
+                     alt.Tooltip("median:Q", title="Median", format=".3f"),
+                     alt.Tooltip("q1:Q", title="25th pct", format=".3f"),
+                     alt.Tooltip("q3:Q", title="75th pct", format=".3f")])  # fmt: skip
+        st.altair_chart((band + dots).properties(height=300), width="stretch")
+        st.caption("Median and interquartile range over the 60 monthly snapshots of 2015–2019; "
+                   "Black–Scholes (flat ATM volatility) is the reference apart.")  # fmt: skip
+        dates = sorted({c["date"] for c in gk["cases"]})
+        day = st.selectbox("Greeks date", dates, index=dates.index("2017-06-01"),
+                           key="greeks_date")  # fmt: skip
+        st.dataframe(pd.DataFrame(logic.date_greeks(gk["cases"], day, product)),
+                     hide_index=True, width="stretch",
+                     column_config={c: st.column_config.NumberColumn(format="%.4f")
+                                    for c in logic.GREEK_COLUMNS.values()})  # fmt: skip
+        st.caption("Fractions of spot. Delta = dV/dlog S, gamma = d²V/d(log S)², parallel vega "
+                   "= derivative in all SSVI ATM volatilities together (local vol and LSV, "
+                   "leverage held fixed).")  # fmt: skip
+        buckets = pd.DataFrame(logic.bucket_rows(gk["cases"], day, product))
+        st.altair_chart(
+            alt.Chart(buckets).mark_bar().encode(
+                x=alt.X("Tenor (years):O", title="SSVI tenor (years)",
+                        axis=alt.Axis(format=".2f", labelAngle=0)),
+                xOffset=alt.XOffset("Model:N", sort=order[:3]),
+                y=alt.Y("Vega:Q", title="Vega bucket"),
+                color=alt.Color("Model:N", sort=order[:3], title=None,
+                                scale=alt.Scale(range=list(logic.SLOTS[:3]))),
+                tooltip=["Tenor (years):O", "Model:N", alt.Tooltip("Vega:Q", format=".4f")],
+            ).properties(height=280),
+            width="stretch",
+        )  # fmt: skip
+        st.subheader("Estimator benchmark")
+        st.dataframe(pd.DataFrame(logic.efficiency_rows(gk["benchmark"])), hide_index=True,
+                     width="stretch",
+                     column_config={c: st.column_config.NumberColumn(format="%.3g")
+                                    for c in ("Delta", "Vega", "Gamma")})  # fmt: skip
+        cost = gk["benchmark"]["adjoint_over_price"]
+        st.caption(
+            "Variance × CPU time relative to pathwise (delta, vega) or to the smooth bump "
+            "(gamma), median over 42 cases; above 1 is worse. Adjoint with the full leverage "
+            f"grid: {cost['0'][0]:.2f} prices; with 64 projections: {cost['64'][0]:.1f}."
         )
 
 # -------------------------------------------------------------------- pricer

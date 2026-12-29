@@ -58,6 +58,7 @@ def test_app_runs_without_errors():
     raw = {"Period": list(logic.PERIOD_NAMES), "Position": ["put", "call", "straddle"]}
     raw |= {"Book": ["put", "straddle"], "Hedge": ["m4", "m2"], "Scenarios": ["mc", "fhs"]}
     raw |= {"Product": list(logic.PRODUCTS), "Snapshot date": ["2015-08-24", "2017-06-01"]}
+    raw |= {"Contract": list(logic.GREEK_PRODUCTS), "Greeks date": ["2020-03-16", "2017-06-01"]}
     for index in range(len(app.selectbox)):
         box = app.selectbox[index]
         for value in raw.get(box.label, []):
@@ -92,3 +93,26 @@ def test_date_prices_in_percent():
     assert len(rows) == len(logic.EXOTIC_MODELS)
     bs = next(r for r in rows if r["Model"].startswith("Black"))
     assert bs[logic.PRODUCTS["dip"][0]] == pytest.approx(1.0) and bs["Vanilla gap (bp)"] is None
+
+
+def greek_case(date, product, stress=False, scale=1.0):
+    greeks = {m: {"value": 1.0, "delta": scale * (5 - i), "delta_1pct": 1.0, "dxx_1pct": 1.0}
+              for i, m in enumerate(logic.GREEK_MODELS)}  # fmt: skip
+    for m in ("lv", "lsv_0.50", "lsv_1.00"):
+        greeks[m]["vega_parallel"] = 0.2
+    buckets = {m: [0.1, 0.1] for m in ("lv", "lsv_0.50", "lsv_1.00")}
+    return {"date": date, "product": product, "stress": stress, "tenors": [0.25, 0.5],
+            "greeks": greeks, "buckets": buckets}  # fmt: skip
+
+
+def test_greek_helpers():
+    cases = [greek_case("a", "dip"), greek_case("b", "dip", scale=3.0),
+             greek_case("c", "dip", stress=True, scale=100.0)]  # fmt: skip
+    rows = logic.delta_by_model(cases, "dip")
+    assert rows[0]["Model"] == "Local vol" and rows[0]["median"] == pytest.approx(10.0)
+    table = logic.date_greeks(cases, "a", "dip")
+    assert len(table) == 5 and table[-1]["Parallel vega"] is None
+    assert len(logic.bucket_rows(cases, "a", "dip")) == 6
+    bench = {"estimators": {"pathwise/delta": {"relative_efficiency": [1.0, 1.0, 1.0]}}}
+    eff = logic.efficiency_rows(bench)
+    assert eff[0]["Delta"] == 1.0 and eff[0]["Gamma"] is None
