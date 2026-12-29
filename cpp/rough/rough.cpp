@@ -17,7 +17,6 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
-#include <random>
 #include <stdexcept>
 #include <vector>
 
@@ -98,8 +97,20 @@ public:
         for (std::size_t i = 1; i <= n_; ++i) {
             const double z1 = z[3 * (i - 1)], z2 = z[3 * (i - 1) + 1], z3 = z[3 * (i - 1) + 2];
             dw_[i] = sdt * z1;
-            double conv = c1_ * z1 + c2_ * z2;
-            for (std::size_t k = 2; k <= i; ++k) conv += gamma_[k] * dw_[i - k + 1];
+            // sum_{k=2}^{i} gamma_k dW_(i-k+1), with four accumulators for instruction-level
+            // parallelism (the order of the sum is fixed, so results are reproducible).
+            double acc[4] = {0, 0, 0, 0};
+            const double* g = gamma_.data();
+            const double* w = dw_.data();
+            std::size_t k = 2;
+            for (; k + 3 <= i; k += 4) {
+                acc[0] += g[k] * w[i - k + 1];
+                acc[1] += g[k + 1] * w[i - k];
+                acc[2] += g[k + 2] * w[i - k - 1];
+                acc[3] += g[k + 3] * w[i - k - 2];
+            }
+            for (; k <= i; ++k) acc[0] += g[k] * w[i - k + 1];
+            const double conv = c1_ * z1 + c2_ * z2 + ((acc[0] + acc[1]) + (acc[2] + acc[3]));
             const double vol = std::sqrt(v[i - 1]);
             x[i] = x[i - 1] - 0.5 * v[i - 1] * dt_ + vol * (rho_ * dw_[i] + rb * sdt * z3);
             A[i] = A[i - 1] + vol * dw_[i];
@@ -120,12 +131,60 @@ private:
     mutable std::vector<double> dw_;
 };
 
+// Random stream of one antithetic pair: xoshiro256++ seeded through splitmix64 from (seed,
+// pair), so every pair has its own stream at almost no set-up cost, and Gaussian draws by the
+// Marsaglia polar method.
+class Stream {
+public:
+    Stream(std::uint64_t seed, std::uint64_t pair) {
+        std::uint64_t x = seed ^ (0x9E3779B97F4A7C15ULL * (pair + 1));
+        for (auto& e : s_) e = splitmix(x);
+    }
+    double uniform() { return static_cast<double>(next() >> 11) * 0x1.0p-53; }
+    double gauss() {
+        if (has_) {
+            has_ = false;
+            return spare_;
+        }
+        double u, v, q;
+        do {
+            u = 2 * uniform() - 1;
+            v = 2 * uniform() - 1;
+            q = u * u + v * v;
+        } while (q >= 1 || q == 0);
+        const double f = std::sqrt(-2 * std::log(q) / q);
+        spare_ = v * f;
+        has_ = true;
+        return u * f;
+    }
+
+private:
+    static std::uint64_t splitmix(std::uint64_t& x) {
+        std::uint64_t z = (x += 0x9E3779B97F4A7C15ULL);
+        z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9ULL;
+        z = (z ^ (z >> 27)) * 0x94D049BB133111EBULL;
+        return z ^ (z >> 31);
+    }
+    static std::uint64_t rotl(std::uint64_t x, int k) { return (x << k) | (x >> (64 - k)); }
+    std::uint64_t next() {
+        const std::uint64_t r = rotl(s_[0] + s_[3], 23) + s_[0];
+        const std::uint64_t t = s_[1] << 17;
+        s_[2] ^= s_[0];
+        s_[3] ^= s_[1];
+        s_[1] ^= s_[2];
+        s_[0] ^= s_[3];
+        s_[2] ^= t;
+        s_[3] = rotl(s_[3], 45);
+        return r;
+    }
+    std::uint64_t s_[4];
+    double spare_ = 0;
+    bool has_ = false;
+};
+
 void draws(std::uint64_t seed, std::uint64_t pair, std::vector<double>& z) {
-    std::seed_seq seq{static_cast<std::uint32_t>(seed), static_cast<std::uint32_t>(seed >> 32),
-                      static_cast<std::uint32_t>(pair), static_cast<std::uint32_t>(pair >> 32)};
-    std::mt19937_64 rng(seq);
-    std::normal_distribution<double> gauss;
-    for (double& e : z) e = gauss(rng);
+    Stream rng(seed, pair);
+    for (double& e : z) e = rng.gauss();
 }
 
 struct Paths {
