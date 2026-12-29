@@ -64,4 +64,7 @@ Rough Bergomi (Bayer, Friz and Gatheral, 2016):
 
 ## 8. Changes made during the work
 
-(None yet.)
+- **Convolution (task 1).** The Volterra sum is computed directly, O(n²) per path, not by FFT: for the 50–250 steps used here it is faster. 100,000 paths of 252 steps take about 6 seconds on one core.
+- **One grid per maturity (task 1 finding).** At small maturities, a uniform daily grid understates the ATM skew. With H = 0.1, ρ = −0.7, η = 1.5 and flat forward variance, the 5-day skew from daily steps is 0.71 times the asymptotic formula, against 0.88 at four steps a day and 0.92 at sixteen. With η = 0.5 the ratio tends to 1 (0.98 at 80 steps), so the formula and the scheme agree. Under a flat forward variance the model is self-similar, and the scheme error depends on the number of steps, not on the maturity. Each maturity is therefore simulated on its own uniform grid with a fixed number of steps (100 by default), with the same seed across maturities.
+- **Vanillas by conditional Monte Carlo (task 1).** Given the path of the variance driver, log S_T is Gaussian (Romano–Touzi), so each path contributes a Black price. This estimator is unbiased against the raw Euler payoff and less noisy (test). It is also smooth in the parameters, which suits training labels.
+- **Tests (task 1).** E[v_t] = ξ₀(t) for a rising curve. e^X is a martingale. The variance of Y is t^(2H). The covariance of Y at two dates matches the exact covariance of the discrete scheme, which is within 5% of the continuous model at 40 steps. H = 1/2 gives a Brownian motion with independent increments; H = 0.1 gives negatively correlated increments. The short-dated skew matches the asymptotic level and its T^(H − 1/2) slope. With no vol-of-vol and ρ = 0 the model is Black–Scholes.

@@ -1,0 +1,13 @@
+cmake_minimum_required(VERSION 3.20)
+project(options_lab_rough LANGUAGES CXX)
+
+find_package(Python 3.12 REQUIRED COMPONENTS Interpreter Development.Module)
+find_package(pybind11 CONFIG REQUIRED)
+pybind11_add_module(_rough MODULE NO_EXTRAS rough.cpp)
+target_compile_features(_rough PRIVATE cxx_std_20)
+if(MSVC)
+    target_compile_options(_rough PRIVATE /W4 /fp:precise /O2)
+else()
+    target_compile_options(_rough PRIVATE -Wall -Wextra -Wpedantic -O3)
+endif()
+install(TARGETS _rough LIBRARY DESTINATION options_lab RUNTIME DESTINATION options_lab)
