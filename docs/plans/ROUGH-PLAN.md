@@ -1,0 +1,67 @@
+# Step 10 plan: rough volatility — rough Bergomi, neural calibration and the empirical tests
+
+Written and validated on 29 December 2026. It extends the [step 8 plan](EXOTICS-PLAN.md) and the [step 9 plan](GREEKS-PLAN.md), and reuses their SSVI surfaces, products and skew stickiness ratio (SSR) test. The frozen hedging and risk study is not changed: this step adds new modules only.
+
+## 1. Questions
+
+1. **Roughness.** Is SPX volatility rough? Three estimates of the Hurst exponent H that do not share a method: (a) from the time series of the 30-day ATM implied volatility, (b) from the term structure of the ATM skew, which rough volatility predicts to decay as T^(H − 1/2), and (c) from the calibration of a rough model to the whole surface.
+2. **Fit.** Does a rough model with three parameters plus the forward variance curve reprice the SPX surface, short end included, better than Heston, which needs a fast mean reversion and a vol-of-vol at its bound to mimic the short-dated skew?
+3. **Neural calibration.** Rough models have no closed-form price, and Monte Carlo is too slow inside a calibration loop. Can a neural network trained on simulated prices calibrate the model in a fraction of a second, with an error below the Monte Carlo noise of a check at the calibrated point?
+4. **Smile dynamics.** Step 8 found that no calibrated diffusive model reproduces the realised SSR (1.45, 95% interval [1.35, 1.58] over 2015–2019): Heston 2.05, local volatility 2.34, LSV 2.44–2.92. Rough volatility predicts a short-maturity SSR near H + 3/2. Does the calibrated rough model pass the same rule, fixed before the reading?
+
+The empirical anchors are the vanilla surface (question 2) and the realised SSR (question 4). Exotic prices under the rough model are added beside the step 8 spreads, as disagreement, not accuracy.
+
+## 2. Model
+
+Rough Bergomi (Bayer, Friz and Gatheral, 2016):
+
+- v_t = ξ₀(t) · exp(η √(2H) ∫₀ᵗ (t − s)^(H − 1/2) dW_s − η² t^(2H) / 2), with H in (0, 1/2), vol-of-vol η and spot–vol correlation ρ.
+- **Forward variance curve ξ₀(t).** Not a free input: it comes from each SSVI snapshot, as the derivative in T of the variance-swap total variance (log-contract integral over the SSVI smile, Carr–Madan), piecewise constant between the SSVI tenors. The model then has three parameters: H, η, ρ.
+- **Simulation.** The hybrid scheme of Bennedsen, Lunde and Pakkanen (2017), κ = 1, in C++ (a new module, `cpp/rough/`, its own build). The Volterra convolution is computed by FFT for each path. Antithetic pairs and seeds are per pair, as in step 9.
+- **Checks, written as tests.** E[v_t] = ξ₀(t). The variance of the Volterra process is t^(2H). The discounted spot is a martingale. The scheme converges to a fine-grid Riemann-sum reference. The short-maturity ATM skew matches its asymptotic formula (Fukasawa; Bayer, Friz, Gulisashvili, Horvath and Stemper) in its T^(H − 1/2) slope and level. As H → 1/2 and with flat ξ₀, it matches the one-factor lognormal model.
+
+## 3. Neural calibration
+
+- **Approach.** The grid-based method of Horvath, Muguruza and Tomas (2021). A feed-forward network maps (H, η, ρ, ξ₀ on the SSVI tenors) to the implied volatilities on a fixed grid of maturities (1 week to 1 year) and moneyness. Calibration is then a Levenberg–Marquardt fit of the network output to the SSVI implied volatilities of a snapshot, with the network's own Jacobian.
+- **Training set.** Parameters drawn by Latin hypercube over a box that covers the snapshots: H in [0.02, 0.5], η in [0.5, 4], ρ in [−1, −0.1], and ξ₀ as the SSVI forward variance of a random snapshot, scaled and tilted. Each set is priced by the C++ simulator (vanillas on the grid, control variate), and its Monte Carlo error is kept. The size (tens of thousands of sets) is fixed by a pilot of the cost. Budget: about 8 hours on 16 workers. Held-out test set: 10%.
+- **Network.** A small MLP (4 hidden layers of a few hundred units, ELU activations), trained in PyTorch on the CPU, with inputs and outputs standardized. Training and test errors are reported in implied-vol points, against the Monte Carlo noise of the labels.
+- **Validation.** At the calibrated point of every snapshot, the simulator reprices the grid with many paths. The gap between network and simulator is reported date by date. On three dates (2017-06-01, 2018-02-05, 2020-03-16), a direct calibration by Monte Carlo (common random numbers, slow) checks that the network does not miss the optimum. Calibration time is reported: network against Monte Carlo.
+
+## 4. Empirical tests
+
+- **Fit.** On the 64 snapshots: implied-vol RMSE of rough Bergomi against the SSVI surface, short end (up to 1 month) and whole grid, set beside Heston (the step 8 fits, priced by Fourier on the same grid). SSVI itself is the target, so its own fit to the quotes is quoted for scale (step 8).
+- **Roughness.**
+  (a) Realised: the structure function m(q, Δ) = E|log σ_(t+Δ) − log σ_t|^q of the daily 30-day ATM implied volatility of step 8 (2015–2019), with log m linear in log Δ of slope qH (Gatheral, Jaisson and Rosenbaum, 2018). Implied volatility is a smoothed average of spot volatility, which biases H upward (Livieri, Mouti, Pallavicini and Rosenbaum, 2018); this is stated, not corrected. 95% interval by moving blocks.
+  (b) From the skew: H = 1/2 − γ, with γ the SSVI power-law exponent of each snapshot. SSVI bounds γ at 1/2, so H is bounded at 0; the share of snapshots at the bound is reported.
+  (c) Calibrated H on the 64 snapshots.
+- **SSR (decision rule fixed before the reading).** The rough model passes if its median SSR over the 60 monthly 2015–2019 snapshots lies inside the 95% interval of the realised SSR over 2015–2019 (step 8 rule and data, unchanged). The model SSR is the one-day regression slope of the change of the 30-day ATM volatility on the log return, divided by the 30-day ATM skew. Paths are simulated one day ahead. After that day the forward variance curve is known on each path, ξ_1(u) = E[v_u | F_1], and the network prices the new 30-day ATM volatility from it: the network makes this nested computation possible. A Monte Carlo check of the slope on three dates.
+- **Exotics.** The five step 8 exotics under the calibrated rough Bergomi on the 60 monthly snapshots, set beside the step 8 spread (Heston and the LSV line): does the model that reproduces the short-end skew lie inside or outside that range?
+
+## 5. Tasks, one commit each
+
+1. The rough Bergomi simulator (hybrid scheme, C++), with its tests.
+2. The forward variance curve from each SSVI snapshot (variance swaps), with its tests.
+3. The training set: the pilot of the cost, then the generation run.
+4. The network and its training, with the test error against the Monte Carlo noise.
+5. The calibration of the 64 snapshots: network, Monte Carlo check at the calibrated point, direct Monte Carlo calibration on three dates, fit against Heston.
+6. The three estimates of H, the SSR under the decision rule, and the exotic prices.
+7. The report and the demo tab.
+
+## 6. Limitations to state
+
+- The surface target is SSVI, not the raw quotes: rough Bergomi is fitted to a smoothed surface whose power-law exponent is bounded.
+- The realised H uses end-of-day implied volatility, not high-frequency realised variance; it is biased upward.
+- The network is only as accurate as its Monte Carlo labels and only valid inside its training box. Points at the edge of the box are flagged.
+- Rough Bergomi has a fixed spot–vol correlation and a lognormal vol-of-vol: it is known to fit the short-end skew better than the long end.
+- The 2020–2023 period was read for the hedging study; as in step 8, its realised SSR is reported apart.
+
+## 7. Choices validated on 29 December 2026
+
+1. **Model.** Rough Bergomi with ξ₀ from the SSVI variance swaps and three parameters (H, η, ρ), simulated by the hybrid scheme in C++. Rough Heston (fractional Riccati, Fourier pricing) is the alternative; it is not chosen because neural calibration and the SSR test are the point here, and they are model-agnostic.
+2. **Neural calibration.** The grid-based MLP of Horvath, Muguruza and Tomas, trained in PyTorch on the CPU. PyTorch is added as an optional dependency group (`rough`), not a core dependency. Training-set budget: about 8 hours of computation, checked against Monte Carlo at every calibrated point.
+3. **Roughness.** Three estimates of H (realised, from the skew exponent, calibrated), with their known biases stated.
+4. **Empirical test.** The step 8 SSR rule, fixed before the reading. The rough exotic prices are set beside the step 8 spread.
+
+## 8. Changes made during the work
+
+(None yet.)
