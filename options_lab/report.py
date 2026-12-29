@@ -501,7 +501,8 @@ TEXT = """# SPX options: pricing, hedging and market risk — research report
 ({files} files fingerprinted in [FREEZE.json](plans/FREEZE.json), git tag `freeze-2026-12-28-r1`).
 Every number below can be regenerated with `uv run --frozen python -m options_lab.report`.
 The step 8 extension (local and local-stochastic volatility, exotics, smile dynamics) is
-reported separately in [EXOTICS-REPORT.md](EXOTICS-REPORT.md).*
+reported separately in [EXOTICS-REPORT.md](EXOTICS-REPORT.md), and step 9 (Monte Carlo
+Greeks, adjoint differentiation, Greeks model risk) in [GREEKS-REPORT.md](GREEKS-REPORT.md).*
 
 ## Summary
 
