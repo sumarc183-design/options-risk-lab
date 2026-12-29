@@ -97,10 +97,12 @@ def price(model, h: Heston, mix: float, c: Contract, leverage, paths=200_000, se
 
 
 def estimators(model, h: Heston, mix: float, c: Contract, leverage, paths=200_000, seed=2,
-               x0=0.0, lam=1.0, max_step=lsv.MAX_STEP) -> dict:  # fmt: skip
-    """Pathwise (smooth), likelihood-ratio (raw) and, for the autocall, vibrato estimators."""
+               x0=0.0, lam=1.0, max_step=lsv.MAX_STEP, parts=7) -> dict:  # fmt: skip
+    """Pathwise (smooth), likelihood-ratio (raw) and, for the autocall, vibrato estimators.
+    parts: 1 pathwise, 2 likelihood ratio, 4 vibrato (outputs of parts not run are 0)."""
     g, ratio, disc, p = setup(model, c, leverage, max_step)
-    r = _greeks.estimators(kernel_heston(h, mix), g, ratio, disc, p, paths, seed, x0, lam)
+    r = _greeks.estimators(kernel_heston(h, mix), g, ratio, disc, p, paths, seed, x0, lam,
+                           parts=parts)  # fmt: skip
     return {k: (m, e) for k, m, e in zip(r.names, r.mean, r.error, strict=True)}
 
 

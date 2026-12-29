@@ -295,3 +295,17 @@ def test_parallel_vega_matches_the_pde_on_a_regular_surface(name):
     ref = (gk.pde_value(move(2e-3), c) - gk.pde_value(move(-2e-3), c)) / 4e-3
     mean, err = r["vega_parallel"]
     assert mean == pytest.approx(ref, abs=4 * err + 0.02 * abs(ref))
+
+
+def test_estimator_parts_run_alone_with_the_same_values():
+    m, c, lev = _leverage("ac", 0.5)
+    full = gk.estimators(m, HESTON, 0.5, c, lev, paths=2000)
+    groups = {1: ("value", "delta_pw", "vega_pw"), 2: ("value_raw", "delta_lr", "dxx_lr", "vega_lr"),
+              4: ("delta_vibrato", "vega_vibrato")}  # fmt: skip
+    for parts, keys in groups.items():
+        alone = gk.estimators(m, HESTON, 0.5, c, lev, paths=2000, parts=parts)
+        for name, value in alone.items():
+            if name.rsplit("_", 1)[0] in keys:
+                assert value[0] == full[name][0], name
+            else:
+                assert value[0] == 0.0, name

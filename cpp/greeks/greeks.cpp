@@ -462,6 +462,8 @@ Result price(const Heston& h, const Grid& g, const std::vector<double>& fwd_rati
 //   value, pathwise delta and vega (smooth estimator, dual numbers), likelihood-ratio
 //   delta, d2V/dx0^2 and vega (raw estimator), and for the autocall the vibrato delta and
 //   vega. Delta = dV/dx0, vega = dV/dlam; values in fractions of S_0.
+// parts selects what runs (for timing): 1 pathwise, 2 likelihood ratio, 4 vibrato; the
+// outputs of a part not run are 0.
 struct Greeks {
     std::vector<std::string> names;
     std::vector<double> mean, error;
@@ -469,9 +471,10 @@ struct Greeks {
 
 Greeks estimators(const Heston& h, const Grid& g, const std::vector<double>& fwd_ratio,
                   const std::vector<double>& discount, const Product& p, long paths,
-                  std::uint64_t seed, double x0, double lam, double fd_step) {
+                  std::uint64_t seed, double x0, double lam, double fd_step, int parts) {
     check(h, g, p, fwd_ratio, discount);
     const Path path(h, g, p, fwd_ratio, discount);
+    const bool do_pw = parts & 1, do_lr = parts & 2, do_vib = (parts & 4) && p.kind == AC;
     const std::size_t outs = p.kind == AC ? 2 : 1;
     const bool ac = p.kind == AC;
     const std::vector<std::string> base = {"value", "delta_pw", "vega_pw", "value_raw",
@@ -486,16 +489,19 @@ Greeks estimators(const Heston& h, const Grid& g, const std::vector<double>& fwd
               xd.d[0] = 1.0;
               ld.d[1] = 1.0;
               D out[2];
-              path.run<D>(z1, z2, u, xd, ld, SMOOTH, out);
-              double raw[2];
+              if (do_pw) path.run<D>(z1, z2, u, xd, ld, SMOOTH, out);
+              double raw[2] = {0.0, 0.0}, s = 0.0, s1 = 0.0;
               Scores sc;
-              path.run<double>(z1, z2, u, x0, lam, RAW, raw, &sc);
-              const double f0 = path.first_log_density(x0, lam, z2, sc);
-              const double fu = path.first_log_density(x0 + fd_step, lam, z2, sc);
-              const double fd = path.first_log_density(x0 - fd_step, lam, z2, sc);
-              const double s = (fu - fd) / (2 * fd_step), s1 = (fu - 2 * f0 + fd) / (fd_step * fd_step);
+              if (do_lr) {
+                  path.run<double>(z1, z2, u, x0, lam, RAW, raw, &sc);
+                  const double f0 = path.first_log_density(x0, lam, z2, sc);
+                  const double fu = path.first_log_density(x0 + fd_step, lam, z2, sc);
+                  const double fd = path.first_log_density(x0 - fd_step, lam, z2, sc);
+                  s = (fu - fd) / (2 * fd_step);
+                  s1 = (fu - 2 * f0 + fd) / (fd_step * fd_step);
+              }
               D vib[2];
-              if (ac) path.run<D>(z1, z2, u, xd, ld, VIBRATO, vib);
+              if (do_vib) path.run<D>(z1, z2, u, xd, ld, VIBRATO, vib);
               for (std::size_t o = 0; o < outs; ++o) {
                   double* a = acc + o * k;
                   a[0] = out[o].v; a[1] = out[o].d[0]; a[2] = out[o].d[1];
@@ -895,7 +901,8 @@ PYBIND11_MODULE(_greeks, m) {
         .def_readonly("error", &Greeks::error);
     m.def("estimators", &estimators, py::arg("heston"), py::arg("grid"), py::arg("fwd_ratio"),
           py::arg("discount"), py::arg("product"), py::arg("paths"), py::arg("seed"),
-          py::arg("x0") = 0.0, py::arg("lam") = 1.0, py::arg("fd_step") = 1e-5);
+          py::arg("x0") = 0.0, py::arg("lam") = 1.0, py::arg("fd_step") = 1e-5,
+          py::arg("parts") = 7);
     m.def("norm_inv", static_cast<double (*)(double)>(&norm_inv));
     py::class_<Gradient>(m, "Gradient")
         .def_readonly("names", &Gradient::names)
