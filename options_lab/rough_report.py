@@ -452,7 +452,7 @@ the vanillas exactly ({rb:.2f} points RMSE), so part of each gap is a vanilla ga
   bounds the skew-based H at 0.
 - The network is trained on the model discretized at 100 steps per maturity. At the roughest
   corner of the box, under a stress curve, the median gap to 400 steps is 2.5 vol points and the
-  largest 13 points, in the deep put wing (ROUGH-PLAN, section 8; distribution in the
+  90th percentile 5.1 (ROUGH-PLAN, section 8; distribution in the
   [validation report](VALIDATION-REPORT.md), section 3.5). The calibrated points (H about 0.08,
   η about 2.2) are near the middle corner of the pilot, where the median gap is 0.02 points on a
   quiet curve and 0.73 on a stress curve.
