@@ -24,12 +24,12 @@ Output: data/rough/calibration.json.
 import argparse
 import json
 import time
-from concurrent.futures import ProcessPoolExecutor
 
 import numpy as np
 from scipy.optimize import least_squares
 
 from . import rough_train as rt
+from .checkpoint import resumable_map
 from .heston import Heston
 from .ingest import ROOT
 from .localvol import SSVIModel
@@ -139,8 +139,7 @@ def calibrate_date(day: str) -> dict:
 
 def run(workers: int = 16) -> dict:
     days = list(json.loads(SURFACES.read_text())["surfaces"])
-    with ProcessPoolExecutor(workers) as pool:
-        results = list(pool.map(calibrate_date, days))
+    results = resumable_map(calibrate_date, days, days, OUT.parent / "calibration", workers)
     OUT.write_text(json.dumps({"dates": results}, indent=1))
     return {"dates": len(results)}
 

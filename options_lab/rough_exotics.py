@@ -17,11 +17,11 @@ Output (`run`): data/rough/exotics.json, given the calibration of task 5.
 
 import argparse
 import json
-from concurrent.futures import ProcessPoolExecutor
 
 import numpy as np
 
 from . import lsv, varswap
+from .checkpoint import resumable_map
 from .ingest import ROOT
 from .localvol import SSVIModel
 
@@ -143,8 +143,7 @@ def price_date(job) -> dict:
 def run(workers: int = 16) -> dict:
     cal = json.loads((ROOT / "rough" / "calibration.json").read_text())["dates"]
     jobs = [(c["date"], c["network"]["params"]) for c in cal]
-    with ProcessPoolExecutor(workers) as pool:
-        res = list(pool.map(price_date, jobs))
+    res = resumable_map(price_date, jobs, [j[0] for j in jobs], OUT.parent / "exotics", workers)
     OUT.write_text(json.dumps({"dates": res}, indent=1))
     return {"dates": len(res)}
 

@@ -15,12 +15,12 @@ reprices the new 30-day ATM volatility from each path's curve.
 
 import argparse
 import json
-from concurrent.futures import ProcessPoolExecutor
 
 import numpy as np
 
 from . import rough, ssr
 from . import rough_train as rt
+from .checkpoint import resumable_map
 from .ingest import ROOT
 from .rough_calib import CHECK_DATES
 from .rough_calib import OUT as CALIBRATION
@@ -160,8 +160,7 @@ def run(workers: int = 12) -> dict:
     stress = {d.isoformat() for d in STRESS}
     cases = [{"date": c["date"], "params": c["network"]["params"], "xi": list(curves[c["date"]]),
               "skew": skews[c["date"]]} for c in calib]  # fmt: skip
-    with ProcessPoolExecutor(workers) as pool:
-        models = list(pool.map(ssr_date, cases))
+    models = resumable_map(ssr_date, cases, [c["date"] for c in cases], OUT.parent / "ssr", workers)
     monthly = [m for m in models if m["date"] not in stress]
     lo, hi = step8["realised_pooled"]["2015-2019"]["ci95"]
     vals = [m["ssr"] for m in monthly]
