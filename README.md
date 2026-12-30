@@ -15,6 +15,7 @@ A quantitative study of SPX index options on nine years of end-of-day option cha
 | Local and local-stochastic volatility | Dupire local volatility on SSVI, Crank–Nicolson PDE, particle-calibrated LSV in C++, five exotics, skew stickiness ratio | [Exotics report](docs/EXOTICS-REPORT.md) |
 | Monte Carlo Greeks | Smooth pathwise, likelihood ratio and vibrato estimators, hand-written adjoint in C++, SSVI vega buckets, Greeks model risk | [Greeks report](docs/GREEKS-REPORT.md) |
 | Rough volatility | Rough Bergomi by the hybrid scheme in C++, neural calibration on 30,000 simulated surfaces, Hurst exponent three ways | [Rough volatility report](docs/ROUGH-REPORT.md) |
+| Model validation | Review of every component: implementation against independent references, calibration stability, outcome analysis, twelve findings with a severity and a condition of use | [Validation report](docs/VALIDATION-REPORT.md) |
 
 ## Results
 
@@ -36,6 +37,8 @@ A quantitative study of SPX index options on nine years of end-of-day option cha
 - Its skew stickiness ratio, 1.23, still fails the step 8 rule [1.35, 1.58], but it is the first model near it: the diffusive models give 2.05–2.92. Hurst exponent: 0.31 from the time series, 0.03 from the skew, 0.083 calibrated.
 
 Negative results are reported as they came out; the plans in [docs/plans](docs/plans/) log every change made after a result was seen.
+
+**Model validation in brief.** The engines match their independent references (QuantLib, closed forms, a second numerical method each); the weaknesses are in calibration and specification. Heston sits at an upper parameter bound on 42–64% of sessions, with its speed and level of mean reversion not identified separately; its dV/dF delta is not fit for hedging; the two-factor VaR is too conservative on 2020–2023; no model passes the smile-dynamics test. Details and conditions of use in the [validation report](docs/VALIDATION-REPORT.md).
 
 ## Study design
 
@@ -59,7 +62,7 @@ The [hedging](docs/plans/HEDGING-PROTOCOL.md) and [risk](docs/plans/RISK-PROTOCO
 - `options_lab/`: data pipeline (`ingest`, `clean`, `screen.sql`, `forwards`, `rates`), surfaces (`svi`, `ssvi`, `projection`, `surfaces`), models (`black_scholes`, `heston`, `localvol`, `pde`, `lsv`, `rough`, `rough_net`), hedging and risk (`deltas`, `positions`, `hedging`, `risk`, `var_models`, `backtest`), exotics and Greeks (`exotics`, `greeks`, `greeks_risk`, `ssr`), report generators (`report`, `exotics_report`, `greeks_report`, `rough_report`) and the freeze check (`freeze`).
 - `cpp/`: native engines built as Python extensions: Heston QE-M (`qe.cpp`), LSV (`lsv/`), Greeks and adjoint (`greeks/`), rough Bergomi (`rough/`).
 - `tests/`: unit tests and benchmarks against QuantLib, closed forms and cross-method agreement.
-- `docs/`: the four reports, their figures, and the plans and protocols.
+- `docs/`: the four research reports, the validation report, their figures, and the plans and protocols.
 - `app/`: the Streamlit demo.
 
 ## Data and reproducibility
