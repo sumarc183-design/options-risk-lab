@@ -16,6 +16,7 @@ Output: data/rough/net.pt (weights, scalers, history and test errors).
 """
 
 import argparse
+import json
 import time
 
 import numpy as np
@@ -176,15 +177,33 @@ def load_training(path=OUT / "train.npz") -> tuple[np.ndarray, np.ndarray, np.nd
     return d["x"], d["iv"], d["err"]
 
 
+REPORT = OUT / "net_report.json"
+
+
+def write_report(pricer: "Pricer", path=REPORT) -> None:
+    """Training report without torch objects, for the report and the demo."""
+    r = pricer.info["report"]
+    out = {"epochs": r["epochs"], "seconds": r["seconds"], "sizes": r["sizes"],
+           "hidden": pricer.info["hidden"], "layers": pricer.info["layers"]}  # fmt: skip
+    for split in ("train", "validation", "test"):
+        out[split] = r[split]
+    path.write_text(json.dumps(out, indent=1))
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--report-only", action="store_true", help="rewrite net_report.json only")
     ap.add_argument("--threads", type=int, default=8)
     ap.add_argument("--epochs", type=int, default=400)
     args = ap.parse_args(argv)
+    if args.report_only:
+        write_report(Pricer.load())
+        return
     torch.set_num_threads(args.threads)
     x, iv, err = load_training()
     pricer, report = train(x, iv, err, epochs=args.epochs)
     pricer.save(OUT / "net.pt", report=report)
+    write_report(Pricer.load())
     t = report["test"]
     print(f"test RMSE {100 * t['rmse']:.3f} vol pt, label noise {100 * t['label_noise']:.3f}")
 

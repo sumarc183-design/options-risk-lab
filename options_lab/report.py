@@ -502,7 +502,8 @@ TEXT = """# SPX options: pricing, hedging and market risk — research report
 Every number below can be regenerated with `uv run --frozen python -m options_lab.report`.
 The step 8 extension (local and local-stochastic volatility, exotics, smile dynamics) is
 reported separately in [EXOTICS-REPORT.md](EXOTICS-REPORT.md), and step 9 (Monte Carlo
-Greeks, adjoint differentiation, Greeks model risk) in [GREEKS-REPORT.md](GREEKS-REPORT.md).*
+Greeks, adjoint differentiation, Greeks model risk) in [GREEKS-REPORT.md](GREEKS-REPORT.md),
+and step 10 (rough volatility, neural calibration) in [ROUGH-REPORT.md](ROUGH-REPORT.md).*
 
 ## Summary
 

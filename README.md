@@ -4,7 +4,7 @@ Does a stochastic volatility model improve the pricing and hedging of SPX option
 
 This study will compare Black–Scholes with a single daily volatility, Black–Scholes with an SVI volatility smile, and Heston. The key test is whether a better fit to today's quotes also reduces subsequent hedging losses. All three models will face the same contracts, observation times and trading costs.
 
-**Status** — Complete through the single run on the 2020–2023 test period. Results are in the [research report](docs/REPORT.md) and an interactive demo. Extension, step 8: local volatility, particle-calibrated local-stochastic volatility (C++ Monte Carlo, PDE), model risk on exotics and the skew stickiness ratio — [exotics report](docs/EXOTICS-REPORT.md), [plan](docs/plans/EXOTICS-PLAN.md). Step 9: Monte Carlo Greeks of exotics (smooth pathwise estimator, likelihood ratio, vibrato), a hand-written adjoint in C++, SSVI vega buckets and Greeks model risk — [Greeks report](docs/GREEKS-REPORT.md), [plan](docs/plans/GREEKS-PLAN.md).
+**Status** — Complete through the single run on the 2020–2023 test period. Results are in the [research report](docs/REPORT.md) and an interactive demo. Extension, step 8: local volatility, particle-calibrated local-stochastic volatility (C++ Monte Carlo, PDE), model risk on exotics and the skew stickiness ratio — [exotics report](docs/EXOTICS-REPORT.md), [plan](docs/plans/EXOTICS-PLAN.md). Step 9: Monte Carlo Greeks of exotics (smooth pathwise estimator, likelihood ratio, vibrato), a hand-written adjoint in C++, SSVI vega buckets and Greeks model risk — [Greeks report](docs/GREEKS-REPORT.md), [plan](docs/plans/GREEKS-PLAN.md). Step 10: rough volatility — rough Bergomi by the hybrid scheme in C++, calibrated through a neural network trained on simulated prices, three estimates of the Hurst exponent and the skew stickiness ratio test — [rough volatility report](docs/ROUGH-REPORT.md), [plan](docs/plans/ROUGH-PLAN.md).
 
 **Demo** — `uv sync`, then `uv run --frozen streamlit run app/streamlit_app.py`. Tabs: overview, hedging by model, period, year and setting; out-of-sample valuation; VaR forecasts against realised losses with backtests and stress tests; daily Heston parameters; exotic prices across models and the skew stickiness ratio; Greeks of the exotics by model, SSVI vega buckets and the estimator benchmark; a Black–Scholes and Heston pricer with the implied smile. The demo reads only `app/bundle.json` (aggregate results and model outputs, no vendor quotes), rebuilt from the frozen runs by `uv run --frozen python -m app.export`.
 
@@ -20,6 +20,10 @@ This study will compare Black–Scholes with a single daily volatility, Black–
 **Step 9 in brief (Monte Carlo Greeks and adjoint differentiation).**
 - One adjoint sweep gives the derivative in all 22,000–89,000 leverage nodes for 1.25 times the cost of a price; the likelihood-ratio delta needs over 200 times the work of pathwise for the same accuracy.
 - Models whose exotic prices differ by 0.4–11% differ by 53–127% on the delta (median, 60 monthly snapshots): the hedge carries far more model risk than the price.
+
+**Step 10 in brief (rough volatility, 2015–2019 snapshots).**
+- Rough Bergomi, calibrated in 11 seconds through a network whose error (0.23 vol point) is at the Monte Carlo noise of its labels, fits the SPX surface with a median RMSE of 0.43 vol point against 0.78 for Heston, and 0.40 against 1.22 up to 4 weeks.
+- Its skew stickiness ratio, 1.23, still fails the step 8 rule [1.35, 1.58], but it is the first model near it: the diffusive models give 2.05–2.92. Hurst exponent: 0.31 from the time series, 0.03 from the skew, 0.083 calibrated.
 
 ## Study design
 
