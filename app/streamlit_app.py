@@ -45,9 +45,9 @@ st.caption(
     f"{data['frozen_on']} before the 2020–2023 test data were opened; the test was run once."
 )
 
-overview, hedging, valuation, risk, calibration, exotics, greeks_tab, pricer = st.tabs(
+overview, hedging, valuation, risk, calibration, exotics, greeks_tab, rough_tab, pricer = st.tabs(
     ["Overview", "Hedging", "Valuation", "Market risk", "Heston calibration",
-     "Exotics and model risk", "Greeks and adjoint", "Pricer"]
+     "Exotics and model risk", "Greeks and adjoint", "Rough volatility", "Pricer"]
 )  # fmt: skip
 
 # ------------------------------------------------------------------- overview
@@ -537,6 +537,111 @@ with greeks_tab:
             "(gamma), median over 42 cases; above 1 is worse. Adjoint with the full leverage "
             f"grid: {cost['0'][0]:.2f} prices; with 64 projections: {cost['64'][0]:.1f}."
         )
+
+# ------------------------------------------------------------------ rough volatility
+with rough_tab:
+    rv = data.get("rough")
+    if not rv:
+        st.info("Step 10 outputs are not in the bundle: run the step 10 modules (see "
+                "docs/ROUGH-REPORT.md), then app.export.")  # fmt: skip
+    else:
+        monthly = [d for d in rv["dates"] if not d["stress"]]
+        st.markdown(
+            "Rough Bergomi (Hurst exponent H, vol-of-vol η, correlation ρ, forward variance "
+            "from the SSVI variance swaps), simulated by the hybrid scheme in C++ and calibrated "
+            f"to each SSVI surface through a neural network trained on {rv['network']['sets']:,} "
+            f"simulated parameter sets (test error {100 * rv['network']['test']:.2f} vol point, "
+            f"label noise {100 * rv['network']['noise']:.2f}). Every calibration is repriced by "
+            "the simulator."
+        )
+        m1, m2, m3, m4 = st.columns(4)
+        m1.metric("Calibrated H, median", f"{np.median([d['params'][0] for d in monthly]):.3f}")
+        m2.metric(
+            "RMSE ≤ 4 weeks, rough", f"{np.median([d['rmse']['rough_short'] for d in monthly]):.2f}"
+        )
+        m3.metric(
+            "RMSE ≤ 4 weeks, Heston",
+            f"{np.median([d['rmse']['heston_short'] for d in monthly]):.2f}",
+        )
+        m4.metric("Model SSR, median", f"{rv['ssr']['models'][0]['median']:.2f}",
+                  help="Realised 2015–2019: 95% interval "
+                       "[{:.2f}, {:.2f}]".format(*rv["ssr"]["interval"]))  # fmt: skip
+        short = st.radio("Fit error over", ["Maturities up to 4 weeks", "All 72 grid points"],
+                         horizontal=True, key="rough_fit") == "Maturities up to 4 weeks"  # fmt: skip
+        fit = pd.DataFrame(logic.rough_fit_rows(rv, short))
+        colour = alt.Color("Model:N", title=None, sort=["Rough Bergomi", "Heston"],
+                           scale=alt.Scale(range=list(logic.SLOTS[:2])))  # fmt: skip
+        st.altair_chart(
+            alt.Chart(fit).mark_line(point=True, strokeWidth=2).encode(
+                x=alt.X("Date:T", title=None), y=alt.Y("RMSE:Q", title="Implied-vol RMSE (vol points)"),
+                color=colour,
+                tooltip=["Date:T", "Model:N", alt.Tooltip("RMSE:Q", format=".2f")],
+            ).properties(height=280),
+            width="stretch",
+        )  # fmt: skip
+        st.caption("Against the SSVI surface, 60 monthly snapshots of 2015–2019; rough Bergomi "
+                   "repriced by the simulator at 400,000 paths, Heston with its step 8 parameters.")  # fmt: skip
+        dates = [d["date"] for d in rv["dates"]]
+        c1, c2 = st.columns(2)
+        day = c1.selectbox("Snapshot", dates, index=dates.index("2017-06-01"), key="rough_date")
+        weeks = rv["maturities_weeks"]
+        mat = c2.selectbox("Maturity", range(len(weeks)), format_func=lambda i: f"{weeks[i]} weeks",
+                           key="rough_maturity")  # fmt: skip
+        smile = pd.DataFrame(logic.rough_smile_rows(rv, day, mat))
+        st.altair_chart(
+            alt.Chart(smile).mark_line(point=True, strokeWidth=2).encode(
+                x=alt.X("z:Q", title="Standardized log-moneyness z = k / √w(T)"),
+                y=alt.Y("Implied vol (%):Q", scale=alt.Scale(zero=False)),
+                color=alt.Color("Curve:N", title=None, sort=list(logic.SMILE_CURVES.values()),
+                                scale=alt.Scale(range=[logic.SLOTS[2], *logic.SLOTS[:2]])),
+                tooltip=["Curve:N", "z:Q", alt.Tooltip("Implied vol (%):Q", format=".2f")],
+            ).properties(height=280),
+            width="stretch",
+        )  # fmt: skip
+        sel = next(d for d in rv["dates"] if d["date"] == day)
+        st.caption("Calibrated H = {:.3f}, η = {:.2f}, ρ = {:.2f}; RMSE rough {:.2f}, Heston {:.2f} "
+                   "vol points.".format(*sel["params"], sel["rmse"]["rough"], sel["rmse"]["heston"]))  # fmt: skip
+        st.subheader("Smile dynamics: skew stickiness ratio")
+        ssr_rows = pd.DataFrame(rv["ssr"]["models"])
+        lo, hi = rv["ssr"]["interval"]
+        y = alt.Y("Model:N", sort=list(ssr_rows["Model"]), title=None)
+        band = alt.Chart(pd.DataFrame({"lo": [lo], "hi": [hi]})).mark_rect(
+            color="#e5e5e5", opacity=0.8).encode(x="lo:Q", x2="hi:Q")  # fmt: skip
+        ssr_colour = alt.condition(alt.datum.Model == "Rough Bergomi", alt.value(logic.SLOTS[0]),
+                                   alt.value(logic.SLOTS[1]))  # fmt: skip
+        iqr = alt.Chart(ssr_rows).mark_rule(strokeWidth=8, opacity=0.3).encode(
+            y=y, x=alt.X("q1:Q", title="SSR (median and IQR over 60 monthly snapshots)"),
+            x2="q3:Q", color=ssr_colour)  # fmt: skip
+        dots = alt.Chart(ssr_rows).mark_point(filled=True, size=90).encode(
+            y=y, x="median:Q", color=ssr_colour,
+            tooltip=["Model:N", alt.Tooltip("median:Q", format=".2f"),
+                     alt.Tooltip("q1:Q", format=".2f"), alt.Tooltip("q3:Q", format=".2f")])  # fmt: skip
+        st.altair_chart((band + iqr + dots).properties(height=260), width="stretch")
+        st.caption(
+            f"Grey band: realised SSR 2015–2019, 95% interval [{lo:.2f}, {hi:.2f}]. Rule fixed "
+            "before the reading (step 8): no model passes. Rough Bergomi is the closest; against "
+            f"its own skew instead of the SSVI skew it gives {rv['ssr']['network_skew']:.2f}, "
+            "which was not the rule."
+        )
+        st.subheader("Hurst exponent")
+        h_rows = rv["h_estimates"] + [{
+            "Estimate": "Calibration of rough Bergomi (median, IQR)",
+            "H": float(np.median([d["params"][0] for d in monthly])),
+            "Low": float(np.quantile([d["params"][0] for d in monthly], 0.25)),
+            "High": float(np.quantile([d["params"][0] for d in monthly], 0.75))}]  # fmt: skip
+        st.dataframe(pd.DataFrame(h_rows), hide_index=True, width="stretch",
+                     column_config={c: st.column_config.NumberColumn(format="%.3f")
+                                    for c in ("H", "Low", "High")})  # fmt: skip
+        st.caption("Realised: 95% block-bootstrap interval; skew and calibration: interquartile "
+                   "range over the 60 monthly snapshots. H = 1/2 is Brownian volatility.")  # fmt: skip
+        st.subheader("Exotics under rough Bergomi")
+        st.dataframe(pd.DataFrame(logic.rough_exotic_rows(rv)), hide_index=True, width="stretch",
+                     column_config={c: st.column_config.NumberColumn(format="%+.1f%%")
+                                    for c in ("Rough vs LV", "Rough vs Heston")}
+                     | {c: st.column_config.NumberColumn(format="%.1f")
+                        for c in ("Step 8 spread (%)", "With rough (%)")})  # fmt: skip
+        st.caption("Medians over the 60 monthly snapshots. Step 8 range: local volatility, the "
+                   "four LSV mixes and Heston, relative to local volatility.")  # fmt: skip
 
 # -------------------------------------------------------------------- pricer
 with pricer:

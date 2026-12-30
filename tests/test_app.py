@@ -59,13 +59,18 @@ def test_app_runs_without_errors():
     raw |= {"Book": ["put", "straddle"], "Hedge": ["m4", "m2"], "Scenarios": ["mc", "fhs"]}
     raw |= {"Product": list(logic.PRODUCTS), "Snapshot date": ["2015-08-24", "2017-06-01"]}
     raw |= {"Contract": list(logic.GREEK_PRODUCTS), "Greeks date": ["2020-03-16", "2017-06-01"]}
+    raw |= {"Snapshot": ["2020-03-16", "2017-06-01"], "Maturity": [7, 0]}
     for index in range(len(app.selectbox)):
         box = app.selectbox[index]
         for value in raw.get(box.label, []):
             box.set_value(value).run()
             assert not app.exception, (box.label, value)
             box = app.selectbox[index]
-    for label, value in (("Side", "put"), ("VaR level", "95%")):
+    for label, value in (
+        ("Side", "put"),
+        ("VaR level", "95%"),
+        ("Fit error over", "All 72 grid points"),
+    ):
         next(r for r in app.radio if r.label == label).set_value(value).run()
         assert not app.exception, label
 
@@ -116,3 +121,24 @@ def test_greek_helpers():
     bench = {"estimators": {"pathwise/delta": {"relative_efficiency": [1.0, 1.0, 1.0]}}}
     eff = logic.efficiency_rows(bench)
     assert eff[0]["Delta"] == 1.0 and eff[0]["Gamma"] is None
+
+
+def rough_bundle():
+    grid = [[20.0] * 9 for _ in range(8)]
+    dates = [{"date": d, "stress": d == "2020-03-16", "params": [0.1, 2.0, -0.9],
+              "rmse": {"rough": 0.4, "rough_short": 0.3, "heston": 0.8, "heston_short": 1.2},
+              "target": grid, "rough_iv": grid, "heston_iv": grid}
+             for d in ("2017-06-01", "2020-03-16")]  # fmt: skip
+    ex = [{"product": "fs", "vs_lv": -0.1, "vs_heston": -0.02, "inside": 9, "dates": 60,
+           "spread": 0.089, "spread_with_rough": 0.105}]  # fmt: skip
+    return {"dates": dates, "z": [-3, -2, -1.5, -1, -0.5, 0, 0.5, 1, 1.5], "exotics": ex}
+
+
+def test_rough_helpers():
+    rv = rough_bundle()
+    fit = logic.rough_fit_rows(rv, short=True)
+    assert [r["RMSE"] for r in fit] == [0.3, 1.2]  # stress date left out
+    smile = logic.rough_smile_rows(rv, "2017-06-01", 0)
+    assert len(smile) == 27 and {r["Curve"] for r in smile} == set(logic.SMILE_CURVES.values())
+    row = logic.rough_exotic_rows(rv)[0]
+    assert row["Rough vs LV"] == -10.0 and row["Inside step 8 range"] == "9 of 60"

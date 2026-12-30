@@ -191,3 +191,34 @@ def efficiency_rows(benchmark: dict) -> list[dict]:
             row[label] = r["relative_efficiency"][0] if r else None
         rows.append(row)
     return rows
+
+
+# ------------------------------------------------------------------- step 10, rough volatility
+
+ROUGH_PRODUCTS = {"dip": "Down-and-in put 100/80, 1 year", "uoc": "Up-and-out call 100/120, 6 months",
+                  "dnt": "Double no-touch 85–115%, 3 months",
+                  "fs": "Forward-start ATM call 3→6 months", "ac_coupon": "Autocall 1 year, fair coupon"}  # fmt: skip
+SMILE_CURVES = {"target": "SSVI target", "rough_iv": "Rough Bergomi", "heston_iv": "Heston"}
+
+
+def rough_fit_rows(rough: dict, short: bool = False) -> list[dict]:
+    """Implied-vol RMSE by monthly date, rough Bergomi against Heston, long format."""
+    suffix = "_short" if short else ""
+    return [{"Date": d["date"], "Model": name, "RMSE": d["rmse"][key + suffix]}
+            for d in rough["dates"] if not d["stress"]
+            for key, name in (("rough", "Rough Bergomi"), ("heston", "Heston"))]  # fmt: skip
+
+
+def rough_smile_rows(rough: dict, date: str, maturity: int) -> list[dict]:
+    """The three smiles of one date and one network maturity (index), in vol points."""
+    d = next(x for x in rough["dates"] if x["date"] == date)
+    return [{"z": z, "Curve": name, "Implied vol (%)": d[key][maturity][i]}
+            for key, name in SMILE_CURVES.items() for i, z in enumerate(rough["z"])]  # fmt: skip
+
+
+def rough_exotic_rows(rough: dict) -> list[dict]:
+    return [{"Product": ROUGH_PRODUCTS[r["product"]], "Rough vs LV": 100 * r["vs_lv"],
+             "Rough vs Heston": 100 * r["vs_heston"],
+             "Inside step 8 range": f"{r['inside']} of {r['dates']}",
+             "Step 8 spread (%)": 100 * r["spread"],
+             "With rough (%)": 100 * r["spread_with_rough"]} for r in rough["exotics"]]  # fmt: skip

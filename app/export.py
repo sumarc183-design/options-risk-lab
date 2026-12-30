@@ -2,8 +2,9 @@
 
 The bundle holds aggregate results and model outputs only: summaries, the daily VaR forecasts
 and realised P&L of the two synthetic books, the daily Heston parameters, and the step 8
-model prices of exotics and SSR on the snapshot dates, and the step 9 Greeks by model and the
-estimator benchmark summary. No vendor quote is included, so the demo runs without the market data.
+model prices of exotics and SSR on the snapshot dates, the step 9 Greeks by model and the
+estimator benchmark summary, and the step 10 rough Bergomi calibrations, H estimates, SSR
+and exotic prices. No vendor quote is included, so the demo runs without the market data.
 Run: `uv run --frozen python -m app.export`.
 """
 
@@ -12,7 +13,7 @@ from pathlib import Path
 
 import duckdb
 
-from options_lab import freeze, greeks_bench
+from options_lab import freeze, greeks_bench, rough_report
 from options_lab.ingest import ROOT
 from options_lab.surfaces import STRESS
 
@@ -73,6 +74,7 @@ def export(root: Path = ROOT) -> dict:
         }
     bundle["exotics"] = exotics(root)
     bundle["greeks"] = greeks(root)
+    bundle["rough"] = rough(root)
     return bundle
 
 
@@ -126,6 +128,64 @@ def greeks(root: Path = ROOT) -> dict | None:
         for c in risk["cases"]
     ]  # fmt: skip
     return {"cases": cases, "benchmark": greeks_bench.summary(bench)}
+
+
+def rough(root: Path = ROOT) -> dict | None:
+    """Step 10 aggregates: calibration by date (parameters, fit errors, the three smiles on the
+    network grid), the three H estimates, the SSR against step 8 and the exotic prices; None if
+    not run."""
+    folder = root / "rough"
+    names = ("calibration", "roughness", "ssr", "exotics", "net_report")
+    if not all((folder / f"{n}.json").exists() for n in names):
+        return None
+
+    def read(name, folder=folder):
+        return json.loads((folder / f"{name}.json").read_text(encoding="utf-8"))
+
+    cal, rough_h, ssr, net = read("calibration"), read("roughness"), read("ssr"), read("net_report")
+    ex = {d["date"]: d for d in read("exotics")["dates"]}
+    step8_prices = {
+        d["date"]: d
+        for d in json.loads((root / "exotics" / "prices.json").read_text(encoding="utf-8"))["dates"]
+    }
+    step8_ssr = json.loads((root / "exotics" / "ssr.json").read_text(encoding="utf-8"))
+    stress = {d.isoformat() for d in STRESS}
+
+    def grid(v):
+        return [[round(100 * x, 3) for x in row] for row in v]
+
+    dates = [
+        {"date": c["date"], "stress": c["date"] in stress,
+         "params": [round(v, 4) for v in c["network"]["params"]],
+         "rmse": {"rough": round(100 * c["rough_rmse"]["simulator"], 3),
+                  "rough_short": round(100 * c["rough_rmse"]["simulator_short"], 3),
+                  "heston": round(100 * c["heston_rmse"]["all"], 3),
+                  "heston_short": round(100 * c["heston_rmse"]["short"], 3)},
+         "target": grid(c["target"]), "rough_iv": grid(c["simulator_iv"]),
+         "heston_iv": grid(c["heston_iv"])}
+        for c in cal["dates"]
+    ]  # fmt: skip
+    d = ssr["decision"]
+    models = [{"Model": "Rough Bergomi", "median": d["median_ssr"], "q1": d["iqr"][0],
+               "q3": d["iqr"][1]}]  # fmt: skip
+    models += [{"Model": name, "median": step8_ssr["decision"][k]["median_ssr"],
+                "q1": step8_ssr["decision"][k]["iqr"][0], "q3": step8_ssr["decision"][k]["iqr"][1]}
+               for k, name in rough_report.SSR_NAMES.items()]  # fmt: skip
+    monthly = [c["date"] for c in cal["dates"] if c["date"] not in stress]
+    exotics_rows = rough_report.exotic_rows(ex, step8_prices, monthly)
+    r = rough_h["realised"]
+    h_rows = [
+        {"Estimate": "Realised, structure function of log ATM vol, 2015–2019",
+         "H": r["2015-2019"]["H"], "Low": r["2015-2019"]["ci95"][0], "High": r["2015-2019"]["ci95"][1]},
+        {"Estimate": "Skew term structure, H = 1/2 − γ", "H": rough_h["skew"]["median_H"],
+         "Low": rough_h["skew"]["iqr"][0], "High": rough_h["skew"]["iqr"][1]},
+    ]  # fmt: skip
+    return {"maturities_weeks": [1, 2, 4, 8, 13, 26, 39, 52], "z": list(rough_report.Z),
+            "dates": dates, "ssr": {"models": models, "interval": d["interval"],
+                                    "network_skew": d["median_ssr_network_skew"]},
+            "h_estimates": h_rows, "exotics": exotics_rows,
+            "network": {"test": net["test"]["rmse"], "noise": net["test"]["label_noise"],
+                        "sets": sum(net["sizes"])}}  # fmt: skip
 
 
 if __name__ == "__main__":
