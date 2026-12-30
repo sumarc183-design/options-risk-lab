@@ -1,48 +1,72 @@
-# Options Risk Lab
+# Options Risk Lab: SPX derivatives pricing, hedging and model risk
 
-Does a stochastic volatility model improve the pricing and hedging of SPX options after trading costs?
+A quantitative study of SPX index options on nine years of end-of-day option chains (2015–2023). The pricing engines are written and benchmarked here: Black–Scholes, SVI and arbitrage-free SSVI surfaces, Heston by Fourier inversion, Monte Carlo in C++, local volatility by PDE, local-stochastic volatility calibrated by the particle method, and rough Bergomi. They are then used on market quotes to answer three questions, under a protocol frozen before any test data were downloaded:
 
-This study will compare Black–Scholes with a single daily volatility, Black–Scholes with an SVI volatility smile, and Heston. The key test is whether a better fit to today's quotes also reduces subsequent hedging losses. All three models will face the same contracts, observation times and trading costs.
+- Does a stochastic volatility delta hedge short options better than the smile-adjusted Black–Scholes delta, after trading costs?
+- Do one-day VaR and Expected Shortfall of the hedged books have the coverage they claim?
+- How much do models that fit the same vanilla surface disagree on exotic prices, Greeks and smile dynamics, and does rough volatility close the gap?
 
-**Status** — Complete through the single run on the 2020–2023 test period. Results are in the [research report](docs/REPORT.md) and an interactive demo. Extension, step 8: local volatility, particle-calibrated local-stochastic volatility (C++ Monte Carlo, PDE), model risk on exotics and the skew stickiness ratio — [exotics report](docs/EXOTICS-REPORT.md), [plan](docs/plans/EXOTICS-PLAN.md). Step 9: Monte Carlo Greeks of exotics (smooth pathwise estimator, likelihood ratio, vibrato), a hand-written adjoint in C++, SSVI vega buckets and Greeks model risk — [Greeks report](docs/GREEKS-REPORT.md), [plan](docs/plans/GREEKS-PLAN.md). Step 10: rough volatility — rough Bergomi by the hybrid scheme in C++, calibrated through a neural network trained on simulated prices, three estimates of the Hurst exponent and the skew stickiness ratio test — [rough volatility report](docs/ROUGH-REPORT.md), [plan](docs/plans/ROUGH-PLAN.md).
+| Area | What was built | Report |
+| --- | --- | --- |
+| Volatility surfaces | Raw SVI per expiry, joint SSVI under the Gatheral–Jacquier no-arbitrage conditions, calendar correction by weighted isotonic regression | [Research report](docs/REPORT.md) |
+| Stochastic volatility | Heston Fourier pricer checked against QuantLib to 1e-7, vega-weighted calibration, quadratic-exponential Monte Carlo in C++ | [Research report](docs/REPORT.md) |
+| Hedging | Four deltas (at-the-money and smile Black–Scholes, Heston dV/dF and minimum variance) on matched positions after costs, block bootstrap | [Research report](docs/REPORT.md) |
+| Market risk | VaR and ES by filtered historical simulation, full revaluation against Greek approximations, Kupiec, Christoffersen and Acerbi–Szekely backtests, stress tests | [Research report](docs/REPORT.md) |
+| Local and local-stochastic volatility | Dupire local volatility on SSVI, Crank–Nicolson PDE, particle-calibrated LSV in C++, five exotics, skew stickiness ratio | [Exotics report](docs/EXOTICS-REPORT.md) |
+| Monte Carlo Greeks | Smooth pathwise, likelihood ratio and vibrato estimators, hand-written adjoint in C++, SSVI vega buckets, Greeks model risk | [Greeks report](docs/GREEKS-REPORT.md) |
+| Rough volatility | Rough Bergomi by the hybrid scheme in C++, neural calibration on 30,000 simulated surfaces, Hurst exponent three ways | [Rough volatility report](docs/ROUGH-REPORT.md) |
 
-**Demo** — `uv sync`, then `uv run --frozen streamlit run app/streamlit_app.py`. Tabs: overview, hedging by model, period, year and setting; out-of-sample valuation; VaR forecasts against realised losses with backtests and stress tests; daily Heston parameters; exotic prices across models and the skew stickiness ratio; Greeks of the exotics by model, SSVI vega buckets and the estimator benchmark; rough Bergomi fits against Heston by date and maturity, the SSR test, the three estimates of H and rough exotic prices; a Black–Scholes and Heston pricer with the implied smile. The demo reads only `app/bundle.json` (aggregate results and model outputs, no vendor quotes), rebuilt from the frozen runs by `uv run --frozen python -m app.export`.
+## Results
 
-**Results in brief (test 2020–2023, frozen protocol).**
+**Hedging, valuation and risk (test period 2020–2023, frozen protocol, run once).**
 - Hedging: the Heston minimum-variance delta lowers the P&L RMSE of short straddles against the smile-adjusted Black–Scholes delta by 14.6 bp, but the 95% block-bootstrap interval [−29.6, +5.5] includes zero, as in development and validation: the main hypothesis is not confirmed.
 - Valuation: the SVI smile frozen at fixed strike prices the next day's options with an RMSE of 7.1 bp of the forward, against 13.5 bp for daily-calibrated Heston.
 - Risk: one-day VaR by filtered historical simulation has correct coverage on 2015–2019 but is too conservative on 2020–2023; an exploratory decomposition traces most of it to the parallel smile shift used in revaluation.
 
-**Step 8 in brief (exotics and model risk, 2015–2019 snapshots).**
+**Exotics and model risk (step 8, 60 monthly snapshots 2015–2019).**
 - Models that reprice the same vanilla surface within a few bp disagree on exotics: median spread 27 bp of spot on a 1-year down-and-in put, 27 bp on a forward-start call, 1.2 points a year on the fair coupon of a 1-year autocall.
 - Realised skew stickiness ratio 1.45 [1.35, 1.58]; under the rule fixed in advance no model passes (Heston 2.05, local volatility 2.34, LSV 2.44–2.92).
 
-**Step 9 in brief (Monte Carlo Greeks and adjoint differentiation).**
+**Monte Carlo Greeks and adjoint differentiation (step 9).**
 - One adjoint sweep gives the derivative in all 22,000–89,000 leverage nodes for 1.25 times the cost of a price; the likelihood-ratio delta needs over 200 times the work of pathwise for the same accuracy.
 - Models whose exotic prices differ by 0.4–11% differ by 53–127% on the delta (median, 60 monthly snapshots): the hedge carries far more model risk than the price.
 
-**Step 10 in brief (rough volatility, 2015–2019 snapshots).**
+**Rough volatility (step 10, 2015–2019 snapshots).**
 - Rough Bergomi, calibrated in 11 seconds through a network whose error (0.23 vol point) is at the Monte Carlo noise of its labels, fits the SPX surface with a median RMSE of 0.43 vol point against 0.78 for Heston, and 0.40 against 1.22 up to 4 weeks.
 - Its skew stickiness ratio, 1.23, still fails the step 8 rule [1.35, 1.58], but it is the first model near it: the diffusive models give 2.05–2.92. Hurst exponent: 0.31 from the time series, 0.03 from the skew, 0.083 calibrated.
+
+Negative results are reported as they came out; the plans in [docs/plans](docs/plans/) log every change made after a result was seen.
 
 ## Study design
 
 | Period | Role |
 | --- | --- |
 | 2017 | Pilot audit of daily option chains before expanding the dataset |
-| 2015–2018 | Development, including the pilot year |
-| 2019 | Select settings and freeze the evaluation protocol |
+| 2015–2018 | Development: engines, tests and numerical settings |
+| 2019 | Validation: select settings and freeze the evaluation protocol |
 | 2020–2023 | One final evaluation with annual breakdowns |
 
-Pricing errors will be measured one and five trading days ahead. The hedging study will track net P&L, rebalancing costs and tail losses on matched positions. A C++ Monte Carlo implementation will provide a numerical check against semi-analytical prices. The risk study will compare full revaluation with Greek-based approximations and assess VaR and Expected Shortfall forecasts.
+Pricing errors are measured one and five trading days ahead. The hedging study tracks net P&L, rebalancing costs and tail losses on matched positions. The C++ Monte Carlo checks the semi-analytical prices. The risk study compares full revaluation with Greek-based approximations and backtests the VaR and Expected Shortfall forecasts. Steps 8–10 use monthly snapshots from 2015–2019 only.
 
-The [hedging](docs/plans/HEDGING-PROTOCOL.md) and [risk](docs/plans/RISK-PROTOCOL.md) protocols and the code were frozen together on 28 December 2026, after the 2015–2019 runs and before any 2020–2023 data were downloaded. Their SHA-256 fingerprints are in [FREEZE.json](docs/plans/FREEZE.json) (git tag `freeze-2026-12-28`, then `freeze-2026-12-28-r1` after one logged data fix), and the code refuses the test years if any frozen file has changed. Any change informed by test results will be labelled exploratory.
+The [hedging](docs/plans/HEDGING-PROTOCOL.md) and [risk](docs/plans/RISK-PROTOCOL.md) protocols and the code were frozen together on 28 December 2026, after the 2015–2019 runs and before any 2020–2023 data were downloaded. Their SHA-256 fingerprints are in [FREEZE.json](docs/plans/FREEZE.json) (git tag `freeze-2026-12-28`, then `freeze-2026-12-28-r1` after one logged data fix), and the code refuses the test years if any frozen file has changed. Any change informed by test results is labelled exploratory.
+
+## Demo
+
+`uv sync`, then `uv run --frozen streamlit run app/streamlit_app.py`. Tabs: overview, hedging by model, period, year and setting; out-of-sample valuation; VaR forecasts against realised losses with backtests and stress tests; daily Heston parameters; exotic prices across models and the skew stickiness ratio; Greeks of the exotics by model, SSVI vega buckets and the estimator benchmark; rough Bergomi fits against Heston by date and maturity, the SSR test, the three estimates of H and rough exotic prices; a Black–Scholes and Heston pricer with the implied smile. The demo reads only `app/bundle.json` (aggregate results and model outputs, no vendor quotes), rebuilt from the frozen runs by `uv run --frozen python -m app.export`.
+
+## Repository layout
+
+- `options_lab/`: data pipeline (`ingest`, `clean`, `screen.sql`, `forwards`, `rates`), surfaces (`svi`, `ssvi`, `projection`, `surfaces`), models (`black_scholes`, `heston`, `localvol`, `pde`, `lsv`, `rough`, `rough_net`), hedging and risk (`deltas`, `positions`, `hedging`, `risk`, `var_models`, `backtest`), exotics and Greeks (`exotics`, `greeks`, `greeks_risk`, `ssr`), report generators (`report`, `exotics_report`, `greeks_report`, `rough_report`) and the freeze check (`freeze`).
+- `cpp/`: native engines built as Python extensions: Heston QE-M (`qe.cpp`), LSV (`lsv/`), Greeks and adjoint (`greeks/`), rough Bergomi (`rough/`).
+- `tests/`: unit tests and benchmarks against QuantLib, closed forms and cross-method agreement.
+- `docs/`: the four reports, their figures, and the plans and protocols.
+- `app/`: the Streamlit demo.
 
 ## Data and reproducibility
 
-The intended source is [OptionsDX SPX daily option chains](https://www.optionsdx.com/product/spx-option-chain/). Vendor files, derived datasets and internal audit outputs stay local. The first audit checks trading dates, duplicate contracts, quote consistency and static arbitrage bounds. It also examines whether settlement conventions can be distinguished reliably.
+The source is [OptionsDX SPX daily option chains](https://www.optionsdx.com/product/spx-option-chain/). Vendor files, derived datasets and internal audit outputs stay local; only aggregate results are published. The first audit checks trading dates, duplicate contracts, quote consistency and static arbitrage bounds. It also examines whether settlement conventions can be distinguished reliably.
 
-See the [research plan](docs/plans/PLAN.md) for modelling choices, limitations and milestones, the [hedging protocol](docs/plans/HEDGING-PROTOCOL.md) for step 5 and the [risk protocol](docs/plans/RISK-PROTOCOL.md) for step 6.
+See the [research plan](docs/plans/PLAN.md) for modelling choices, limitations and milestones, the [hedging protocol](docs/plans/HEDGING-PROTOCOL.md) for step 5, the [risk protocol](docs/plans/RISK-PROTOCOL.md) for step 6, and the [exotics](docs/plans/EXOTICS-PLAN.md), [Greeks](docs/plans/GREEKS-PLAN.md) and [rough volatility](docs/plans/ROUGH-PLAN.md) plans for steps 8–10.
 
 ## Run locally
 
@@ -55,7 +79,7 @@ uv run --frozen python -m options_lab.ingest 2017
 uv run --frozen python -m options_lab.clean 2017
 ```
 
-Supply twelve monthly files under `data/raw/spx_eod_YYYY/spx_eod_YYYYMM.txt`. The loader accepts 2015–2018 only. It checks filenames, column consistency, quote dates, session membership and daily spot consistency. Missing sessions remain visible in the manifest. Each file and the typed Parquet output have a SHA-256 digest in `data/staging/YYYY/manifest.json`.
+Supply twelve monthly files under `data/raw/spx_eod_YYYY/spx_eod_YYYYMM.txt`. The loader accepts 2015–2023, and the test years 2020–2023 only while the freeze check passes. It checks filenames, column consistency, quote dates, session membership and daily spot consistency. Missing sessions remain visible in the manifest. Each file and the typed Parquet output have a SHA-256 digest in `data/staging/YYYY/manifest.json`.
 
 The reference calendar uses QuantLib's NYSE sessions as a proxy for US market days. Early closes follow the exchange schedules for [2015–2016](https://ir.theice.com/press/news-details/2014/NYSE-Group-2016-Holiday-Calendar-and-Early-Closings/default.aspx), [2017](https://ir.theice.com/press/news-details/2016/NYSE-Group-Announces-2017-Holiday-and-Early-Closings-Calendar/default.aspx) and [2018](https://ir.theice.com/press/news-details/2017/NYSE-Group-Announces-2018-2019-and-2020-Holiday-and-Early-Closings-Calendar/default.aspx).
 
