@@ -334,8 +334,8 @@ self-validation; they do not remove it.
 The pricing engines are verified: each one matches an independent reference within a tolerance
 fixed in a test, and the Monte Carlo error bars are honest. The weaknesses are in calibration
 and specification, not in the code. Heston is calibrated at a parameter bound on {dev_any:.0f}% of
-development sessions and {tst_any:.0f}% of test sessions, and its dV/dF delta hedges worse than both
-Black–Scholes deltas in every period. The two-factor risk model is too conservative on 2020–2023. No model reproduces
+development sessions and {tst_any:.0f}% of test sessions, and its dV/dF delta hedges worse than the
+smile Black–Scholes delta on every book and period. The two-factor risk model is too conservative on 2020–2023. No model reproduces
 the observed smile dynamics. The step 8–10 exotic figures measure model disagreement, not
 accuracy, since no exotic market prices are available.
 
