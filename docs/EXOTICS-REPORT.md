@@ -149,10 +149,11 @@ Euler at daily steps against QE at four steps a day:
 | 2017-06-01, mix 1.0, QE, 4 a day | 4.44 | 2.90 | 93.01 | 2.36 | 7.10 | 5.7 | 263 |
 | 2017-06-01, mix 1.0, Euler, daily | 4.46 | 2.91 | 92.95 | 2.42 | 7.03 | 5.1 | 77 |
 
-On the quiet date the settings move prices by a few bp, far less than the model spread. On the
-stress dates the two schemes differ by up to 1.6 points on the double no-touch and 0.5 point of
-coupon, the same order as the model spread on those dates: a limitation of the stress-date
-figures.
+On the quiet date the settings move prices by a few bp, far less than the model spread, except
+on the double no-touch, where they span 0.25 point of notional against a median model spread of
+0.33 point. On the stress dates the two schemes differ by up to 1.6 points on the double
+no-touch and 0.8 point of coupon, the same order as the model spread on those dates: a
+limitation of the stress-date figures.
 
 ## 4. Smile dynamics: the skew stickiness ratio
 

@@ -377,10 +377,11 @@ Euler at daily steps against QE at four steps a day:
 
 {schemes}
 
-On the quiet date the settings move prices by a few bp, far less than the model spread. On the
-stress dates the two schemes differ by up to 1.6 points on the double no-touch and 0.5 point of
-coupon, the same order as the model spread on those dates: a limitation of the stress-date
-figures.
+On the quiet date the settings move prices by a few bp, far less than the model spread, except
+on the double no-touch, where they span 0.25 point of notional against a median model spread of
+0.33 point. On the stress dates the two schemes differ by up to 1.6 points on the double
+no-touch and 0.8 point of coupon, the same order as the model spread on those dates: a
+limitation of the stress-date figures.
 
 ## 4. Smile dynamics: the skew stickiness ratio
 
