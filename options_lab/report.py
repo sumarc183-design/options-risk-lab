@@ -17,6 +17,7 @@ import matplotlib.pyplot as plt  # noqa: E402
 
 from . import freeze, risk  # noqa: E402
 from . import var_models as vm  # noqa: E402
+from .deltas import atm_vol, load_smiles  # noqa: E402
 from .ingest import PIPELINE, ROOT, hedging_folder  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[1]
@@ -422,6 +423,33 @@ def decomposition_table(d: dict) -> str:
 # ----------------------------------------------------------------- calibration
 
 
+def spot_variance_cov(root: Path = ROOT, years=range(2015, 2019), tau=30 / 365) -> dict:
+    """Daily covariance of the index log-return with the change of 30-day ATM implied variance:
+    realised in development, and implied by each session's Heston fit (ρ ξ v0 dt times the
+    response (1 - e^(-κτ)) / (κτ) of 30-day expected variance to v0)."""
+    _, spot = risk.factors(years, root)
+    atm = {}
+    for year in years:
+        for day, rows in load_smiles([year], root).items():
+            atm[day.astype(object)] = atm_vol(rows)
+    path = (root / "hedging" / "development" / "heston_daily.parquet").as_posix()
+    fits = dict(duckdb.sql(f"SELECT quote_date, [v0, kappa, xi, rho] FROM '{path}' "
+                           "WHERE kappa IS NOT NULL").fetchall())  # fmt: skip
+    days = sorted(d for d in atm if d in spot)
+    x, dw, model = [], [], []
+    for a, b in zip(days[:-1], days[1:], strict=True):
+        if a not in fits:
+            continue
+        v0, kappa, xi, rho = fits[a]
+        x.append(np.log(spot[b] / spot[a]))
+        dw.append(atm[b] ** 2 - atm[a] ** 2)
+        model.append(
+            rho * xi * v0 * (1 - np.exp(-kappa * tau)) / (kappa * tau) * (b - a).days / 365
+        )
+    return {"sessions": len(x), "realised": float(np.cov(x, dw)[0, 1]),
+            "model": float(np.mean(model))}  # fmt: skip
+
+
 def heston_table() -> str:
     rows = []
     for period, _ in (*PERIODS, TEST):
@@ -469,6 +497,7 @@ def build(root: Path = ROOT) -> str:
     b = load("test", "backtest.json")["comparisons"]
     main = pick(b, kind="straddle", pair="m4-m2", period="all", **MAIN)
     oos = pick(load("test", "oos.json")["summary"], period="all", horizon=1)
+    cov = spot_variance_cov(root)
     return TEXT.format(
         frozen_on=manifest["frozen_on"],
         files=len(manifest["files"]),
@@ -492,6 +521,9 @@ def build(root: Path = ROOT) -> str:
         y_sd=f"{100 * fy['forecast_sd']:.2f}",
         y_rms=f"{100 * fy['realised_rms']:.2f}",
         hits=hits,
+        cov_model=1e5 * cov["model"],
+        cov_real=1e5 * cov["realised"],
+        cov_n=cov["sessions"],
     )
 
 
@@ -519,7 +551,8 @@ was run once.
   of M4 minus that of M2 is {main} bp over 2020–2023 (negative favours M4). Development
   (2015–2018) and validation (2019) point the same way, but the 95% block-bootstrap interval
   includes zero in all three periods: **the hypothesis is not confirmed.** The ranking of the simpler models is clear and stable:
-  the smile delta beats the at-the-money delta, and the Heston dV/dF delta (M3) is the worst hedge.
+  the smile delta beats the at-the-money delta in every period and year, and the Heston dV/dF
+  delta (M3) is the worst hedge on every period and book except the 2019 put.
 - **Valuation.** Freezing the SVI smile at fixed strike prices the next day's options with an RMSE
   of {oos_m2} bp of the forward, against {oos_heston} bp for the daily-calibrated Heston model.
 - **Risk.** For the M2-hedged books, filtered historical simulation gives correct coverage in
@@ -576,11 +609,13 @@ Straddle M4 minus M2 under the five frozen settings:
 
 {sens}
 
-Reading: over each whole period M4 is ahead on the straddle and the put, by 7 to 15 bp of RMSE;
-only the put in development clears zero. With overlapping positions the intervals stay wide. The gain
+Reading: over each whole period M4 is ahead on the straddle (by 7 to 15 bp of RMSE) and the put
+(by 1 to 12 bp); only the put in development clears zero. With overlapping positions the intervals stay wide. The gain
 is concentrated in stressed years (2020, 2022) and reverses in calm 2023. The Heston dV/dF delta
 (M3) is consistently worse than M2: the calibrated model overstates the spot-variance covariance
-(about −0.68 against −0.49 observed in development), so its smile dynamics over-correct.
+(daily covariance of the index return with the change of 30-day at-the-money variance, about
+{cov_model:.1f} × 10⁻⁵ implied by the fits against {cov_real:.1f} × 10⁻⁵ realised over
+{cov_n} development sessions), so its smile dynamics over-correct.
 
 ## 3. Out-of-sample valuation
 

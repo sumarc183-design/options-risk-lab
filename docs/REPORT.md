@@ -22,7 +22,8 @@ was run once.
   of M4 minus that of M2 is -14.6 [-29.6, +5.5] bp over 2020–2023 (negative favours M4). Development
   (2015–2018) and validation (2019) point the same way, but the 95% block-bootstrap interval
   includes zero in all three periods: **the hypothesis is not confirmed.** The ranking of the simpler models is clear and stable:
-  the smile delta beats the at-the-money delta, and the Heston dV/dF delta (M3) is the worst hedge.
+  the smile delta beats the at-the-money delta in every period and year, and the Heston dV/dF
+  delta (M3) is the worst hedge on every period and book except the 2019 put.
 - **Valuation.** Freezing the SVI smile at fixed strike prices the next day's options with an RMSE
   of 7.1 bp of the forward, against 13.5 bp for the daily-calibrated Heston model.
 - **Risk.** For the M2-hedged books, filtered historical simulation gives correct coverage in
@@ -123,11 +124,13 @@ Straddle M4 minus M2 under the five frozen settings:
 | Validation 2019 | -14.7 [-33.4, +4.0] | -15.5 [-33.6, +2.4] | -11.2 [-32.7, +10.9] | -16.6 [-32.8, -1.1] * | -11.8 [-30.1, +10.5] |
 | Test 2020–2023 | -14.6 [-29.6, +5.5] | -14.8 [-29.7, +5.0] | -13.5 [-29.2, +7.6] | -15.0 [-29.2, +3.6] | -24.5 [-52.8, +4.1] |
 
-Reading: over each whole period M4 is ahead on the straddle and the put, by 7 to 15 bp of RMSE;
-only the put in development clears zero. With overlapping positions the intervals stay wide. The gain
+Reading: over each whole period M4 is ahead on the straddle (by 7 to 15 bp of RMSE) and the put
+(by 1 to 12 bp); only the put in development clears zero. With overlapping positions the intervals stay wide. The gain
 is concentrated in stressed years (2020, 2022) and reverses in calm 2023. The Heston dV/dF delta
 (M3) is consistently worse than M2: the calibrated model overstates the spot-variance covariance
-(about −0.68 against −0.49 observed in development), so its smile dynamics over-correct.
+(daily covariance of the index return with the change of 30-day at-the-money variance, about
+-5.7 × 10⁻⁵ implied by the fits against -3.6 × 10⁻⁵ realised over
+967 development sessions), so its smile dynamics over-correct.
 
 ## 3. Out-of-sample valuation
 
