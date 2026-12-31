@@ -16,7 +16,7 @@ on simulated prices.
 - **Neural calibration.** A network trained on 30,000 simulated parameter sets prices the
   72-point grid (1 week to 1 year) with a test error of 0.23 implied-vol points, against
   0.21 for the Monte Carlo noise of its own labels. A calibration takes 11
-  seconds, against 5–7 minutes directly on the simulator, and lands on the same parameters.
+  seconds, against 5–7 minutes directly on the simulator, and lands on nearly the same parameters (H within 0.015 on three check dates).
 - **Fit.** Rough Bergomi has three parameters on top of the forward variance curve read from
   the surface. Repriced by the simulator, it fits the SSVI surface with a median RMSE of
   0.43 vol points, against 0.78 for Heston; up to 4 weeks, 0.40 against
@@ -130,7 +130,7 @@ the usual remedies, outside the scope of this step.
   the 0.1 found on realised variance, as expected, and well below 1/2.
 - **Skew.** Rough volatility predicts an ATM skew decaying as T^(H − 1/2). Between 1 week and
   1 year the SSVI skew decays as fast as the SSVI bound allows on a third of the dates
-  (H = 0), mostly in the low-volatility years 2017–2018.
+  (H = 0), 17 of them in 2017 and 2018.
 - **Calibrated.** The calibration balances skew decay, curvature and level across the whole
   grid, and lands between the two.
 
