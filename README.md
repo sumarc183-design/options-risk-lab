@@ -90,7 +90,7 @@ Rows on the [Cboe closure of December 5, 2018](https://cdn.cboe.com/resources/sc
 
 ## What survives screening?
 
-The pilot keeps matched calls and puts with 7–90 calendar days remaining, strikes within 10% of spot, positive uncrossed quotes and relative spreads up to 20%. Duplicate keys, shortened sessions and third-Friday expiries are excluded. Missing volume remains unknown. These development settings may change before the 2019 freeze.
+The pilot keeps matched calls and puts with 7–90 calendar days remaining, strikes within 10% of spot, positive uncrossed quotes and relative spreads up to 20%. Duplicate keys, shortened sessions and third-Friday expiries are excluded. Missing volume remains unknown. These settings were kept for the hedging study and frozen with it (see the [hedging protocol](docs/plans/HEDGING-PROTOCOL.md)).
 
 The [SQL rules](options_lab/screen.sql) check vertical spreads and butterflies at bid and ask, including unequal strike gaps. Put-call parity requires one line `A − D × strike` to fit every call-minus-put interval within each expiry, with discount factor D between zero and one. This assumes non-negative rates. A flagged expiry is discarded. Each surviving day needs at least three expiries with ten paired strikes each.
 
@@ -100,7 +100,7 @@ The output in `data/processed/YYYY/` contains:
 - `slices.parquet` — diagnostics by date and expiry for slices with paired quotes.
 - `quality.json` — input and output checksums, one primary decision per row, overlapping flags per eligible slice and daily counts.
 
-These are necessary consistency checks. Calendar arbitrage needs a fitted forward-adjusted surface. A hedging simulation must retain the full trading calendar and define how to handle unavailable exits before opening positions.
+These are necessary consistency checks. Calendar arbitrage needs a fitted forward-adjusted surface. The hedging study therefore runs on the full trading calendar and values unquoted options with that day's SVI surface, as set in the [hedging protocol](docs/plans/HEDGING-PROTOCOL.md).
 
 ## European option benchmark
 
@@ -118,7 +118,7 @@ The [synthetic benchmark](tests/test_black_scholes.py) compares 72 cases with Qu
 
 ## In-sample volatility diagnostic
 
-After screening, run `uv run --frozen python -m options_lab.pilot 2017`. The output under `data/pilot/2017/` is a diagnostic of the inversion on observed quotes. The forecast study still needs an independent rate curve.
+After screening, run `uv run --frozen python -m options_lab.pilot 2017`. The output under `data/pilot/2017/` is a diagnostic of the inversion on observed quotes. The hedging and valuation studies discount with an independent US Treasury bill curve instead (`options_lab.rates`); the forward is still implied by parity.
 
 For each date and expiry, regress call minus put midpoints on strike. Project the negative slope onto the feasible discount interval, then constrain the median estimate of the prepaid forward to the intersection of quote intervals. The pilot takes the out-of-the-money side at the resulting forward and inverts its midpoint using ACT/365. The vendor IV is used only for comparison.
 
@@ -206,4 +206,4 @@ After running the four steps for each selected year, run
 `uv run --frozen python -m options_lab.coverage 2016 2017 2018`.
 The command checks file hashes, calibration keys, row counts, session dates and screening-rule consistency. It prints a JSON report. Save it under `local/` to keep the results private.
 
-The report compares retention on days with absolute spot moves of at least 1% against other days. Each move requires two successive scheduled sessions with observed spot prices in the same year. Retention refers to the current day's calibration sample, regardless of whether the preceding day passed the filters. This diagnostic can reveal selection bias. It does not measure hedging performance. The eventual backtest must track open positions on the full calendar, including days that failed screening.
+The report compares retention on days with absolute spot moves of at least 1% against other days. Each move requires two successive scheduled sessions with observed spot prices in the same year. Retention refers to the current day's calibration sample, regardless of whether the preceding day passed the filters. This diagnostic can reveal selection bias. It does not measure hedging performance. The hedging backtest tracks open positions on the full calendar, including days that failed screening.
