@@ -33,12 +33,12 @@ A quantitative study of SPX index options on nine years of end-of-day option cha
 - Models whose exotic prices differ by 0.4–11% differ by 53–127% on the delta (median, 60 monthly snapshots): the hedge carries far more model risk than the price.
 
 **Rough volatility (step 10, 2015–2019 snapshots).**
-- Rough Bergomi, calibrated in 11 seconds through a network whose error (0.23 vol point) is at the Monte Carlo noise of its labels, fits the SPX surface with a median RMSE of 0.43 vol point against 0.78 for Heston, and 0.40 against 1.22 up to 4 weeks.
+- Rough Bergomi, calibrated in 11 seconds through a network whose error (0.23 vol point) is close to the Monte Carlo noise of its labels (0.21), fits the SPX surface with a median RMSE of 0.43 vol point against 0.78 for Heston, and 0.40 against 1.22 up to 4 weeks.
 - Its skew stickiness ratio, 1.23, still fails the step 8 rule [1.35, 1.58], but it is the first model near it: the diffusive models give 2.05–2.92. Hurst exponent: 0.31 from the time series, 0.03 from the skew, 0.083 calibrated.
 
 Negative results are reported as they came out; the plans in [docs/plans](docs/plans/) log every change made after a result was seen.
 
-**Model validation in brief.** The engines match their independent references (QuantLib, closed forms, a second numerical method each); the weaknesses are in calibration and specification. Heston sits at an upper parameter bound on 42–64% of sessions, with its speed and level of mean reversion not identified separately; its dV/dF delta is not fit for hedging; the two-factor VaR is too conservative on 2020–2023; no model passes the smile-dynamics test. Details and conditions of use in the [validation report](docs/VALIDATION-REPORT.md).
+**Model validation in brief.** The engines match their independent references (QuantLib, closed forms, a second numerical method each); the weaknesses are in calibration and specification. Heston sits at a parameter bound on 42–64% of sessions, with its speed and level of mean reversion not identified separately; its dV/dF delta is not fit for hedging; the two-factor VaR is too conservative on 2020–2023; no model passes the smile-dynamics test. Details and conditions of use in the [validation report](docs/VALIDATION-REPORT.md).
 
 ## Study design
 
@@ -49,7 +49,7 @@ Negative results are reported as they came out; the plans in [docs/plans](docs/p
 | 2019 | Validation: select settings and freeze the evaluation protocol |
 | 2020–2023 | One final evaluation with annual breakdowns |
 
-Pricing errors are measured one and five trading days ahead. The hedging study tracks net P&L, rebalancing costs and tail losses on matched positions. The C++ Monte Carlo checks the semi-analytical prices. The risk study compares full revaluation with Greek-based approximations and backtests the VaR and Expected Shortfall forecasts. Steps 8–10 use monthly snapshots from 2015–2019 only.
+Pricing errors are measured one and five trading days ahead. The hedging study tracks net P&L, rebalancing costs and tail losses on matched positions. The C++ Monte Carlo checks the semi-analytical prices. The risk study compares full revaluation with Greek-based approximations and backtests the VaR and Expected Shortfall forecasts. Steps 8–10 use the monthly snapshots of 2015–2019 and four stress dates, two of them in 2020–2022.
 
 The [hedging](docs/plans/HEDGING-PROTOCOL.md) and [risk](docs/plans/RISK-PROTOCOL.md) protocols and the code were frozen together on 28 December 2026, after the 2015–2019 runs and before any 2020–2023 data were downloaded. Their SHA-256 fingerprints are in [FREEZE.json](docs/plans/FREEZE.json) (git tag `freeze-2026-12-28`, then `freeze-2026-12-28-r1` after one logged data fix), and the code refuses the test years if any frozen file has changed. Any change informed by test results is labelled exploratory.
 

@@ -197,7 +197,7 @@ the vanillas exactly (0.43 points RMSE), so part of each gap is a vanilla gap.
   90th percentile 5.1 (ROUGH-PLAN, section 8; distribution in the
   [validation report](VALIDATION-REPORT.md), section 3.5). The calibrated points (H about 0.08,
   η about 2.2) are near the middle corner of the pilot, where the median gap is 0.02 points on a
-  quiet curve and 0.73 on a stress curve.
+  quiet curve and 0.72 on a stress curve.
 - The training set was cut to 30,000 of the 64,000 planned sets because the machine was shared;
   the first 30,000 rows of the Latin hypercube are a uniform sample of the box.
 - ρ at its bound on most dates: the three-parameter model is misspecified on the skew level.

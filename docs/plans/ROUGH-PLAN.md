@@ -76,7 +76,7 @@ Rough Bergomi (Bayer, Friz and Gatheral, 2016):
   | Corner | Quiet | Stress |
   |---|---|---|
   | H = 0.03, η = 3.5, ρ = −0.95 | 0.37 | 2.5 |
-  | H = 0.1, η = 1.9, ρ = −0.8 | 0.02 | 0.73 |
+  | H = 0.1, η = 1.9, ρ = −0.8 | 0.02 | 0.72 |
   | H = 0.45, η = 1, ρ = −0.4 | 0.02 | 0.18 |
 
   The Monte Carlo error of a label at 100,000 paths is 0.003–0.1 points at the median, and 0.2–1.3 points at z = −3. Convergence in the number of steps is slow when H is small, as expected for a weak error that degrades with the roughness. The network therefore learns the model discretized at 100 steps per maturity, and every calibration is checked against the simulator at that same setting; the discretization gap of the roughest stress corner is a stated limitation. Training set: 64,000 parameter sets at 100,000 paths and 100 steps (6.4 s each, about 7 hours on 16 workers).

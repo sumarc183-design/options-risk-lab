@@ -287,6 +287,7 @@ def build(root: Path = ROOT) -> str:
         dev_feller=100 * dev["feller"], tst_feller=100 * tst["feller"],
         dev_drho=dev["d_rho"], dev_dxi=dev["d_xi"], dev_dkappa=dev["d_kappa"],
         tst_dvolbar=100 * tst["d_volbar"], tst_theta=100 * tst["upper"]["theta"],
+        tst_rho=100 * (tst["at_bound"]["rho"] - tst["upper"]["rho"]),
         worst_err=abs(1e4 * worst["mean_error"]),
         vanilla=exotics_report.vanilla_table(monthly8),
         lv_gap=gaps["lsv_0.00"], heston_gap=gaps["heston"],
@@ -333,8 +334,8 @@ self-validation; they do not remove it.
 The pricing engines are verified: each one matches an independent reference within a tolerance
 fixed in a test, and the Monte Carlo error bars are honest. The weaknesses are in calibration
 and specification, not in the code. Heston is calibrated at a parameter bound on {dev_any:.0f}% of
-development sessions and {tst_any:.0f}% of test sessions, and its dV/dF delta is the worst hedge in
-every period. The two-factor risk model is too conservative on 2020–2023. No model reproduces
+development sessions and {tst_any:.0f}% of test sessions, and its dV/dF delta hedges worse than both
+Black–Scholes deltas in every period. The two-factor risk model is too conservative on 2020–2023. No model reproduces
 the observed smile dynamics. The step 8–10 exotic figures measure model disagreement, not
 accuracy, since no exotic market prices are available.
 
@@ -343,9 +344,9 @@ accuracy, since no exotic market prices are available.
 | Data pipeline and screening | All steps | Fit for purpose | Whole sessions lost to the strict convexity screen are reported (F8) |
 | Black–Scholes pricer, Greeks, implied volatility | All steps | Fit for purpose | — |
 | Raw SVI per expiry | Hedging deltas M2, valuation | Fit with conditions | Not for multi-expiry use without the calendar projection (F7) |
-| Joint SSVI and calendar projection | Surfaces of steps 8–10 | Fit with conditions | Power-law parameters at their bounds on a third of dates; singular short end (F4) |
+| Joint SSVI | Surfaces of steps 8–10 (the calendar projection was a development comparison) | Fit with conditions | Power-law parameters at their bounds on a third of dates; singular short end (F4) |
 | Heston Fourier pricer | Calibration, valuation, deltas M3–M4 | Fit for purpose | Quadrature checked within the benchmarked range only |
-| Heston daily calibration | Deltas M3–M4, valuation, step 8 | Fit with conditions | Parameters at bounds; results read as a constrained fit (F1) |
+| Heston daily calibration | Deltas M3–M4, valuation | Fit with conditions | Parameters at bounds; results read as a constrained fit (F1) |
 | Heston dV/dF delta (M3) | Hedging comparison | Not fit for hedging | Kept as a comparator only (F2) |
 | Heston minimum-variance delta (M4) | Main hypothesis | Fit with conditions | Gain not significant; challenger, not a replacement for M2 |
 | QE Monte Carlo (C++) | Pricing check, step 8 Heston | Fit for purpose | 16-step grid too coarse for bias tests (F9) |
@@ -362,7 +363,8 @@ within the stated limits), *not fit* (for the use named).
 ## 1. Scope and method
 
 The review follows the three elements of the US supervisory guidance on model risk (SR 11-7):
-conceptual soundness, verification of the implementation, and outcome analysis. Evidence is
+evaluation of conceptual soundness, ongoing monitoring (which includes process verification and
+benchmarking), and outcomes analysis. Evidence is
 of five kinds:
 
 | Kind | Meaning |
@@ -382,8 +384,8 @@ Coverage of the vendor files and of the screen:
 
 {coverage}
 
-Implied volatilities are recomputed from the quotes with a forward and a discount factor implied
-by put-call parity. The vendor's implied volatility is used only as a check. SVI is fitted to
+In the pilot of each year, implied volatilities are recomputed from the quotes with a forward and
+a discount factor implied by put-call parity. The vendor's implied volatility is used only as a check. SVI is fitted to
 each expiry separately:
 
 {parity}
@@ -502,7 +504,8 @@ Which parameters sit at their bounds, and how much they move from one session to
 
 {stability}
 
-Every bound hit is an upper bound. The most frequent is ξ at 1.5: {dev_xi:.0f}% of development
+Almost every bound hit is an upper bound; ρ reaches its lower bound (−0.98) on {tst_rho:.0f}% of
+test sessions. The most frequent hit is ξ at 1.5: {dev_xi:.0f}% of development
 sessions, {val_xi:.0f}% in validation and {tst_xi:.0f}% in the test period. Next comes the speed
 of mean reversion κ at 12 and, in the test period, the long-run variance θ at 0.5 (a long-run
 volatility of 71%) on {tst_theta:.0f}% of sessions. The Feller condition fails on
@@ -570,7 +573,7 @@ therefore rest on dynamics that the data reject (F11).
 
 | ID | Component | Finding | Severity | Condition or action |
 | --- | --- | --- | --- | --- |
-| F1 | Heston calibration | Parameters at an upper bound on {dev_any:.0f}% (development) to {tst_any:.0f}% (test) of sessions, mostly ξ at 1.5, then κ and θ; κ and θ not identified separately; Feller fails on almost every day | High | Read Heston results as a constrained fit; widening the box is a change to frozen code, logged as exploratory if made |
+| F1 | Heston calibration | Parameters at a bound on {dev_any:.0f}% (development) to {tst_any:.0f}% (test) of sessions, mostly ξ at 1.5, then κ and θ; κ and θ not identified separately; Feller fails on almost every day | High | Read Heston results as a constrained fit; widening the box is a change to frozen code, logged as exploratory if made |
 | F2 | Heston dV/dF delta (M3) | Worse hedge than M2 in all periods; overstated spot-variance covariance | High | Not used for hedging; comparator only |
 | F3 | LSV on stress dates | Euler at daily steps and QE at four steps a day differ by up to 1.6 points on the double no-touch, the order of the model spread | Medium | Stress-date exotic figures are indicative; quiet-date figures are not affected |
 | F4 | Local volatility on SSVI | Power-law skew makes the short end singular; PDE gamma changes by a factor of up to 3.5 with the grid; delta depends on the bump size | Medium | Small-move and 1% Greeks both reported; PDE gamma not used as a reference |
