@@ -19,8 +19,8 @@ A well-supported "no" is a valid result. Known work points that way for hedging 
 | Price of the daily frequency | $0 shown for every year from 2015 to 2023 |
 | Bid, ask, implied volatility, Greeks, volume | Announced by the vendor |
 | Open interest | Not listed in the field dictionary |
-| SPX / SPXW distinction, AM / PM settlement | To be checked in the files |
-| Exact time of the daily snapshot | Not documented |
+| SPX / SPXW distinction, AM / PM settlement | No root or settlement field in the files; third-Friday expiries, where both can exist, are excluded by the screen |
+| Exact time of the daily snapshot | Not documented by the vendor; 16:00 on every session in the files (checked at ingestion) |
 | Right to publish results | The terms, FAQ and disclaimer say nothing about it |
 
 ## 3. Method choices
@@ -89,6 +89,8 @@ Minimum version presentable on a CV: steps 0 to 5. Steps 6 and 7 complete the ri
 ## 5. Out of scope
 
 React, neural networks, LLMs, American or exotic options, delta-gamma hedging, live trading.
+
+Steps 8–10, added after this plan, lifted two of these exclusions: exotic options (step 8, then their Greeks in step 9) and a neural network used only as a pricing surrogate for rough Bergomi (step 10). Their scope is in [EXOTICS-PLAN](EXOTICS-PLAN.md), [GREEKS-PLAN](GREEKS-PLAN.md) and [ROUGH-PLAN](ROUGH-PLAN.md).
 
 ## 6. Risks
 

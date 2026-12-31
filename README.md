@@ -30,7 +30,7 @@ A quantitative study of SPX index options on nine years of end-of-day option cha
 
 **Monte Carlo Greeks and adjoint differentiation (step 9).**
 - One adjoint sweep gives the derivative in all 22,000–89,000 leverage nodes for 1.25 times the cost of a price; the likelihood-ratio delta needs over 200 times the work of pathwise for the same accuracy.
-- Models whose exotic prices differ by 0.4–11% differ by 53–127% on the delta (median, 60 monthly snapshots): the hedge carries far more model risk than the price.
+- Exotic prices differ by 0.4–11% across Heston and the LSV line, but the deltas differ by 53–127% along the LSV line alone (60–140% with Heston; median, 60 monthly snapshots): the hedge carries far more model risk than the price.
 
 **Rough volatility (step 10, 2015–2019 snapshots).**
 - Rough Bergomi, calibrated in 11 seconds through a network whose error (0.23 vol point) is close to the Monte Carlo noise of its labels (0.21), fits the SPX surface with a median RMSE of 0.43 vol point against 0.78 for Heston, and 0.40 against 1.22 up to 4 weeks.
