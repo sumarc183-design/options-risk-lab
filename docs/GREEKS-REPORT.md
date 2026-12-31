@@ -30,7 +30,9 @@ how far the models disagree on the hedge.
   the down-and-in put, the double no-touch and the autocall, and raises it on the up-and-out
   call. The 3-month double no-touch has a median delta of 4.46 under local volatility,
   1.44 under LSV 1 and 0.84 under Heston. The forward-start call, homogeneous in
-  spot, has a delta only under local volatility (-0.19): a sticky-strike artefact.
+  spot, has no delta under Heston; it has one under local volatility (-0.19) that
+  shrinks along the LSV line (-0.06 at 0.5): a sticky-strike artefact of the local
+  volatility component.
 
 No market prices of exotics are available: the spreads measure disagreement between models,
 not which hedge is right.
@@ -80,10 +82,11 @@ bump for gamma (median over cases; above 1 is worse):
 | Vibrato (autocall) | 2.3 | 2.73 | — | 0 / 24 |
 | Pathwise gamma | — | — | 0.367 | 3 / 42 |
 
-The adjoint gives the pathwise values; its cost is the time of the sweep. Of the bias tests
-above three standard errors, most are the autocall gamma, heavy-tailed at 100,000 paths, and
-one 2020 forward-start delta shared by every estimator on the same seeds (a reference error
-from only 4 batches); no estimator shows a systematic bias.
+The adjoint gives the pathwise values; its cost is the time of the sweep. Of the 14 bias tests
+above three standard errors, 7 are the autocall gamma, heavy-tailed at 100,000 paths, and 4 are
+one 2020 forward-start delta shared by the pathwise, adjoint and both bump estimators on the
+same seeds (a reference error from only 4 batches); the other 3 are isolated. No estimator
+shows a systematic bias.
 
 Cost of the adjoint, timed on 4 workers, best of three:
 

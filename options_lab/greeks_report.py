@@ -250,6 +250,7 @@ def build(root: Path = ROOT) -> str:
         dnt_1=np.median([g(c, "lsv_1.00", "delta") for c in dnt]),
         dnt_h=np.median([g(c, "heston", "delta") for c in dnt]),
         fs_lv=np.median([g(c, "lv", "delta") for c in by_product(monthly, "fs")]),
+        fs_half=np.median([g(c, "lsv_0.50", "delta") for c in by_product(monthly, "fs")]),
         bias_lo=100 * min(bias.values()), bias_hi=100 * max(bias.values()),
         efficiency=efficiency_table(bench), cost=cost_table(bench), pde=pde_table(bench),
         spread=spread_table(monthly, step8), deltas=delta_table(monthly),
@@ -290,7 +291,9 @@ how far the models disagree on the hedge.
   the down-and-in put, the double no-touch and the autocall, and raises it on the up-and-out
   call. The 3-month double no-touch has a median delta of {dnt_lv:.2f} under local volatility,
   {dnt_1:.2f} under LSV 1 and {dnt_h:.2f} under Heston. The forward-start call, homogeneous in
-  spot, has a delta only under local volatility ({fs_lv:.2f}): a sticky-strike artefact.
+  spot, has no delta under Heston; it has one under local volatility ({fs_lv:.2f}) that
+  shrinks along the LSV line ({fs_half:.2f} at 0.5): a sticky-strike artefact of the local
+  volatility component.
 
 No market prices of exotics are available: the spreads measure disagreement between models,
 not which hedge is right.
@@ -332,10 +335,11 @@ bump for gamma (median over cases; above 1 is worse):
 
 {efficiency}
 
-The adjoint gives the pathwise values; its cost is the time of the sweep. Of the bias tests
-above three standard errors, most are the autocall gamma, heavy-tailed at 100,000 paths, and
-one 2020 forward-start delta shared by every estimator on the same seeds (a reference error
-from only 4 batches); no estimator shows a systematic bias.
+The adjoint gives the pathwise values; its cost is the time of the sweep. Of the 14 bias tests
+above three standard errors, 7 are the autocall gamma, heavy-tailed at 100,000 paths, and 4 are
+one 2020 forward-start delta shared by the pathwise, adjoint and both bump estimators on the
+same seeds (a reference error from only 4 batches); the other 3 are isolated. No estimator
+shows a systematic bias.
 
 Cost of the adjoint, timed on 4 workers, best of three:
 
