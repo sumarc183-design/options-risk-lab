@@ -14,7 +14,7 @@ A quantitative study of SPX index options on nine years of end-of-day option cha
 | Market risk | VaR and ES by filtered historical simulation, full revaluation against Greek approximations, Kupiec, Christoffersen and Acerbi–Szekely backtests, stress tests | [Research report](docs/REPORT.md) |
 | Local and local-stochastic volatility | Dupire local volatility on SSVI, Crank–Nicolson PDE, particle-calibrated LSV in C++, five exotics, skew stickiness ratio | [Exotics report](docs/EXOTICS-REPORT.md) |
 | Monte Carlo Greeks | Smooth pathwise, likelihood ratio and vibrato estimators, hand-written adjoint in C++, SSVI vega buckets, Greeks model risk | [Greeks report](docs/GREEKS-REPORT.md) |
-| Rough volatility | Rough Bergomi by the hybrid scheme in C++, neural calibration on 30,000 simulated surfaces, Hurst exponent three ways | [Rough volatility report](docs/ROUGH-REPORT.md) |
+| Rough volatility | Rough Bergomi by the hybrid scheme in C++, neural calibration on 64,000 simulated surfaces, Hurst exponent three ways | [Rough volatility report](docs/ROUGH-REPORT.md) |
 | Model validation | Review of every component: implementation against independent references, calibration stability, outcome analysis, twelve findings with a severity and a condition of use | [Validation report](docs/VALIDATION-REPORT.md) |
 
 ## Results
@@ -33,8 +33,8 @@ A quantitative study of SPX index options on nine years of end-of-day option cha
 - Exotic prices differ by 0.4–11% across Heston and the LSV line, but the deltas differ by 53–127% along the LSV line alone (60–140% with Heston; median, 60 monthly snapshots): the hedge carries far more model risk than the price.
 
 **Rough volatility (step 10, 2015–2019 snapshots).**
-- Rough Bergomi, calibrated in 11 seconds through a network whose error (0.23 vol point) is close to the Monte Carlo noise of its labels (0.21), fits the SPX surface with a median RMSE of 0.43 vol point against 0.78 for Heston, and 0.40 against 1.22 up to 4 weeks.
-- Its skew stickiness ratio, 1.23, still fails the step 8 rule [1.35, 1.58], but it is the first model near it: the diffusive models give 2.05–2.92. Hurst exponent: 0.31 from the time series, 0.03 from the skew, 0.083 calibrated.
+- Rough Bergomi, calibrated in about 2 seconds through a network whose error (0.24 vol point) is close to the Monte Carlo noise of its labels (0.23), fits the SPX surface with a median RMSE of 0.43 vol point against 0.78 for Heston, and 0.40 against 1.22 up to 4 weeks.
+- Its skew stickiness ratio, 1.24, still fails the step 8 rule [1.35, 1.58], but it is the first model near it: the diffusive models give 2.05–2.92. Hurst exponent: 0.31 from the time series, 0.03 from the skew, 0.083 calibrated.
 
 Negative results are reported as they came out; the plans in [docs/plans](docs/plans/) log every change made after a result was seen.
 
