@@ -13,10 +13,10 @@ the SPX smile moves with the spot. This step tests rough volatility: rough Bergo
 by the hybrid scheme in C++, calibrated to every SSVI surface through a neural network trained
 on simulated prices.
 
-- **Neural calibration.** A network trained on 30,000 simulated parameter sets prices the
-  72-point grid (1 week to 1 year) with a test error of 0.23 implied-vol points, against
-  0.21 for the Monte Carlo noise of its own labels. A calibration takes 11
-  seconds, against 5–7 minutes directly on the simulator, and lands on nearly the same parameters (H within 0.015 on three check dates).
+- **Neural calibration.** A network trained on 64,000 simulated parameter sets prices the
+  72-point grid (1 week to 1 year) with a test error of 0.24 implied-vol points, against
+  0.23 for the Monte Carlo noise of its own labels. A calibration takes 2
+  seconds, against 1–2 minutes directly on the simulator, and lands on nearly the same parameters (H within 0.006 on three check dates).
 - **Fit.** Rough Bergomi has three parameters on top of the forward variance curve read from
   the surface. Repriced by the simulator, it fits the SSVI surface with a median RMSE of
   0.43 vol points, against 0.78 for Heston; up to 4 weeks, 0.40 against
@@ -26,10 +26,10 @@ on simulated prices.
   of ATM implied volatility, 0.03 from the skew term structure and 0.083 from the
   calibration. All are far below 1/2, the Brownian value; they do not agree on one number.
 - **Smile dynamics.** Under the step 8 rule, fixed before the reading, rough Bergomi **fails**:
-  its median skew stickiness ratio is 1.23, outside the realised interval
+  its median skew stickiness ratio is 1.24, outside the realised interval
   [1.35, 1.58]. It is nevertheless the first model close to it: every step 8
   model lies between 2.05 and 2.92.
-- **Exotics.** The forward-start call and the autocall coupon are 10% and 11%
+- **Exotics.** The forward-start call and the autocall coupon are 11% and 11%
   below local volatility, close to Heston. Adding the rough model widens the step 8
   model-risk range slightly.
 
@@ -50,28 +50,28 @@ not which one is right.
   xoshiro256++ stream per pair.
 - **Network.** The grid approach of Horvath, Muguruza and Tomas (2021): an MLP (4 × 256, ELU)
   maps (H, η, ρ, ξ₀ on 8 segments) to implied volatilities on 8 maturities × 9 standardized
-  log-moneyness points z = k / √w_VS(T). Training set: 30,000 Latin-hypercube draws over
+  log-moneyness points z = k / √w_VS(T). Training set: 64,000 Latin-hypercube draws over
   H ∈ [0.02, 0.5], η ∈ [0.5, 4], ρ ∈ [−0.99, −0.1], each curve a snapshot curve scaled,
-  tilted and perturbed; 100,000 paths per set, 9.0 s per set at the median.
-  20 of the 2,160,000 labels fall outside the no-arbitrage bounds and are masked.
+  tilted and perturbed; 100,000 paths per set, 9.3 s per set at the median.
+  53 of the 4,608,000 labels fall outside the no-arbitrage bounds and are masked.
 - **Calibration.** Least squares through the network (trust region, network Jacobian by
   automatic differentiation, five starts) to the SSVI implied volatilities of the grid. Every
   calibrated point is repriced by the simulator at 400,000 paths.
 
 ## 2. Network accuracy
 
-24,000 training, 3,000 validation and 3,000 test sets; early stopping after
-250 epochs (4.3 minutes on 10 CPU threads). Median over maturities of the test
+51,200 training, 6,400 validation and 6,400 test sets; early stopping after
+164 epochs (5.4 minutes on 8 CPU threads). Median over maturities of the test
 error by standardized moneyness, in implied-vol points:
 
 | z | -3 | -2 | -1.5 | -1 | -0.5 | 0 | 0.5 | 1 | 1.5 |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Test RMSE | 0.55 | 0.23 | 0.16 | 0.11 | 0.09 | 0.07 | 0.09 | 0.14 | 0.15 |
-| Label noise | 0.56 | 0.17 | 0.10 | 0.06 | 0.04 | 0.03 | 0.03 | 0.03 | 0.04 |
-| Network's own error | 0.00 | 0.15 | 0.12 | 0.08 | 0.08 | 0.07 | 0.09 | 0.13 | 0.15 |
+| Test RMSE | 0.62 | 0.22 | 0.15 | 0.10 | 0.08 | 0.07 | 0.07 | 0.09 | 0.12 |
+| Label noise | 0.60 | 0.18 | 0.10 | 0.06 | 0.04 | 0.03 | 0.03 | 0.03 | 0.05 |
+| Network's own error | 0.10 | 0.13 | 0.10 | 0.08 | 0.06 | 0.06 | 0.06 | 0.08 | 0.11 |
 
-In the deep put wing the error equals the label noise: the network cannot be more precise
-than its targets. Elsewhere it adds 0.07 to 0.15 points of its own (√(RMSE² − noise²)).
+In the deep put wing the error is almost all label noise: the network cannot be more precise
+than its targets. Elsewhere it adds 0.06 to 0.13 points of its own (√(RMSE² − noise²)).
 
 ## 3. Fit to the SPX surface
 
@@ -81,36 +81,36 @@ median RMSE of 0.33 vol point (step 8).
 
 | Model | All 72 points | Up to 4 weeks |
 | --- | ---: | ---: |
-| Rough Bergomi, repriced by the simulator | 0.43 [0.36, 0.52] | 0.40 [0.31, 0.55] |
-| Rough Bergomi, network | 0.41 [0.33, 0.49] | – |
+| Rough Bergomi, repriced by the simulator | 0.43 [0.36, 0.53] | 0.40 [0.31, 0.55] |
+| Rough Bergomi, network | 0.40 [0.32, 0.49] | – |
 | Heston (step 8 parameters) | 0.78 [0.62, 0.98] | 1.22 [0.90, 1.55] |
 
 ![Rough Bergomi and Heston at the short end](figures/rough-fit.png)
 
-The network and the simulator agree on every date to 0.14 points at most (RMSE over
+The network and the simulator agree on every date to 0.16 points at most (RMSE over
 the grid), close to the Monte Carlo error of the repricing (0.11). Calibrated
 parameters, and the stress dates:
 
 | Date | H | η | ρ | RMSE rough | RMSE Heston |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| 60 monthly dates (median [IQR]) | 0.083 [0.074, 0.093] | 2.17 [1.91, 2.33] | -0.99 [-0.99, -0.97] |  |  |
-| 2015-08-24 | 0.105 | 2.31 | -0.96 | 0.88 | 7.39 |
-| 2018-02-05 | 0.192 | 2.93 | -0.99 | 2.26 | 7.47 |
-| 2020-03-16 | 0.278 | 2.66 | -0.99 | 5.20 | 20.23 |
-| 2022-06-13 | 0.161 | 1.57 | -0.80 | 0.30 | 1.84 |
+| 60 monthly dates (median [IQR]) | 0.083 [0.074, 0.093] | 2.16 [1.92, 2.34] | -0.99 [-0.99, -0.96] |  |  |
+| 2015-08-24 | 0.104 | 2.30 | -0.97 | 0.87 | 7.39 |
+| 2018-02-05 | 0.196 | 3.02 | -0.99 | 2.26 | 7.47 |
+| 2020-03-16 | 0.289 | 2.66 | -0.99 | 5.15 | 20.23 |
+| 2022-06-13 | 0.162 | 1.56 | -0.80 | 0.30 | 1.84 |
 
 On three dates a direct calibration on the simulator (common random numbers, starting from
 the network optimum) checks that the network does not miss the optimum:
 
 | Date | Network (H, η, ρ) | Direct Monte Carlo (H, η, ρ) | Network time | Monte Carlo time |
 | --- | --- | --- | ---: | ---: |
-| 2017-06-01 | 0.076, 2.305, -0.990 | 0.074, 2.285, -0.990 | 10 s | 5.4 min |
-| 2018-02-05 | 0.192, 2.931, -0.990 | 0.190, 2.962, -0.990 | 23 s | 6.6 min |
-| 2020-03-16 | 0.278, 2.657, -0.990 | 0.293, 2.692, -0.990 | 16 s | 5.1 min |
+| 2017-06-01 | 0.075, 2.310, -0.990 | 0.074, 2.285, -0.990 | 2 s | 2.2 min |
+| 2018-02-05 | 0.196, 3.021, -0.990 | 0.191, 2.964, -0.990 | 4 s | 2.3 min |
+| 2020-03-16 | 0.289, 2.658, -0.990 | 0.295, 2.706, -0.990 | 4 s | 1.2 min |
 
-**ρ at its bound.** ρ sits at −0.99 on 41 of the 60 monthly dates: with one
+**ρ at its bound.** ρ sits at −0.99 on 34 of the 60 monthly dates: with one
 constant correlation the model cannot produce the full observed skew. The 30-day skew of the
-calibrated model is 0.90 times the SSVI skew at the median. This is the known shortfall
+calibrated model is 0.91 times the SSVI skew at the median. This is the known shortfall
 of the three-parameter rough Bergomi on SPX; skew-dependent correlation or a second factor are
 the usual remedies, outside the scope of this step.
 
@@ -148,7 +148,7 @@ snapshots must lie inside the 95% interval of the realised SSR over 2015–2019.
 
 | Model | Median SSR | IQR | Passes [1.35, 1.58] |
 | --- | ---: | ---: | --- |
-| Rough Bergomi | 1.23 | 1.14–1.29 | no |
+| Rough Bergomi | 1.24 | 1.15–1.30 | no |
 | Local volatility | 2.34 | 2.23–2.44 | no |
 | Heston | 2.05 | 1.95–2.14 | no |
 | LSV 0.25 | 2.44 | 2.41–2.47 | no |
@@ -158,15 +158,15 @@ snapshots must lie inside the 95% interval of the realised SSR over 2015–2019.
 
 ![Model SSR against the realised SSR](figures/rough-ssr.png)
 
-Rough Bergomi fails the rule, 0.12 below the interval; the diffusive models miss it by
+Rough Bergomi fails the rule, 0.11 below the interval; the diffusive models miss it by
 0.47 to 1.34 above.
-Measured against its own skew instead of the SSVI skew, its SSR is 1.38, inside the
+Measured against its own skew instead of the SSVI skew, its SSR is 1.39, inside the
 interval; this variant was not the rule and does not change the verdict. The gap between the
 two is the same skew shortfall as ρ at its bound. The short-maturity asymptotic of rough
 volatility, SSR → H + 3/2 = 1.583, sits at the upper edge of the interval; at 30 days with the
 calibrated parameters the model is far from that regime. On three check dates the simulator
 repriced the new ATM volatility path by path: it agrees with the network to
-0.05–0.18 vol points and the two slopes differ by 1–3%.
+0.06–0.19 vol points and the two slopes differ by 0–2%.
 
 ## 6. Exotics under rough Bergomi
 
@@ -176,16 +176,16 @@ mixes and Heston, relative to local volatility:
 
 | Product | Rough vs LV | Rough vs Heston | Inside step 8 range | Step 8 spread | With rough |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Down-and-in put 100/80, 1y | +0.7% | -3.5% | 36 of 60 | 5.3% | 5.7% |
-| Up-and-out call 100/120, 6m | +1.6% | +1.2% | 35 of 60 | 2.6% | 2.9% |
-| Double no-touch 85–115%, 3m | +0.6% | +0.5% | 16 of 60 | 0.4% | 0.8% |
-| Forward-start ATM call 3m→6m | -10.5% | -2.0% | 9 of 60 | 8.9% | 10.5% |
-| Autocall 1y, fair coupon | -11.3% | +0.8% | 39 of 60 | 11.0% | 11.8% |
+| Down-and-in put 100/80, 1y | +0.4% | -3.9% | 34 of 60 | 5.3% | 5.8% |
+| Up-and-out call 100/120, 6m | +1.4% | +1.0% | 42 of 60 | 2.6% | 2.7% |
+| Double no-touch 85–115%, 3m | +0.6% | +0.5% | 15 of 60 | 0.4% | 0.8% |
+| Forward-start ATM call 3m→6m | -10.6% | -2.3% | 6 of 60 | 8.9% | 10.7% |
+| Autocall 1y, fair coupon | -11.3% | +0.6% | 39 of 60 | 11.0% | 11.8% |
 
 On the products driven by the forward skew, the forward-start call and the autocall, rough
 Bergomi sits close to Heston, far from local volatility: like any stochastic volatility model it
 keeps the forward skew that local volatility flattens. The forward-start price falls outside the
-step 8 range on 51 dates. Unlike local volatility and LSV, rough Bergomi does not reprice
+step 8 range on 54 dates. Unlike local volatility and LSV, rough Bergomi does not reprice
 the vanillas exactly (0.43 points RMSE), so part of each gap is a vanilla gap.
 
 ## 7. Limitations
@@ -198,8 +198,9 @@ the vanillas exactly (0.43 points RMSE), so part of each gap is a vanilla gap.
   [validation report](VALIDATION-REPORT.md), section 3.5). The calibrated points (H about 0.08,
   η about 2.2) are near the middle corner of the pilot, where the median gap is 0.02 points on a
   quiet curve and 0.72 on a stress curve.
-- The training set was cut to 30,000 of the 64,000 planned sets because the machine was shared;
-  the first 30,000 rows of the Latin hypercube are a uniform sample of the box.
+- The training set was generated in two runs (30,000 sets, then the remaining 34,000) because
+  the machine was shared; a first network trained on the 30,000 sets gave the same conclusions
+  (ROUGH-PLAN, section 8).
 - ρ at its bound on most dates: the three-parameter model is misspecified on the skew level.
 - Realised H from end-of-day implied volatility, biased upward; the 2020–2023 period was read
   before, for the hedging study.
@@ -211,7 +212,7 @@ the vanillas exactly (0.43 points RMSE), so part of each gap is a vanilla gap.
 uv sync --group rough
 uv run --frozen python -m options_lab.build_rough
 uv run --frozen python -m options_lab.varswap
-uv run --frozen python -m options_lab.rough_train run     (resumable; then merge --chunks 30)
+uv run --frozen python -m options_lab.rough_train run     (resumable; then merge --chunks 64)
 uv run --frozen python -m options_lab.rough_net
 uv run --frozen python -m options_lab.rough_calib         (resumable, one file per date)
 uv run --frozen python -m options_lab.roughness

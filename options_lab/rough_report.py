@@ -311,7 +311,7 @@ on simulated prices.
 - **Neural calibration.** A network trained on {sets:,} simulated parameter sets prices the
   72-point grid (1 week to 1 year) with a test error of {test:.2f} implied-vol points, against
   {noise:.2f} for the Monte Carlo noise of its own labels. A calibration takes {fit_s:.0f}
-  seconds, against 5–7 minutes directly on the simulator, and lands on nearly the same parameters (H within 0.015 on three check dates).
+  seconds, against 1–2 minutes directly on the simulator, and lands on nearly the same parameters (H within 0.006 on three check dates).
 - **Fit.** Rough Bergomi has three parameters on top of the forward variance curve read from
   the surface. Repriced by the simulator, it fits the SSVI surface with a median RMSE of
   {rb:.2f} vol points, against {he:.2f} for Heston; up to 4 weeks, {rb_short:.2f} against
@@ -356,13 +356,13 @@ not which one is right.
 ## 2. Network accuracy
 
 {n_train:,} training, {n_val:,} validation and {n_test:,} test sets; early stopping after
-{epochs} epochs ({train_min:.1f} minutes on 10 CPU threads). Median over maturities of the test
+{epochs} epochs ({train_min:.1f} minutes on 8 CPU threads). Median over maturities of the test
 error by standardized moneyness, in implied-vol points:
 
 {network}
 
-In the deep put wing the error equals the label noise: the network cannot be more precise
-than its targets. Elsewhere it adds 0.07 to 0.15 points of its own (√(RMSE² − noise²)).
+In the deep put wing the error is almost all label noise: the network cannot be more precise
+than its targets. Elsewhere it adds 0.06 to 0.13 points of its own (√(RMSE² − noise²)).
 
 ## 3. Fit to the SPX surface
 
@@ -456,8 +456,9 @@ the vanillas exactly ({rb:.2f} points RMSE), so part of each gap is a vanilla ga
   [validation report](VALIDATION-REPORT.md), section 3.5). The calibrated points (H about 0.08,
   η about 2.2) are near the middle corner of the pilot, where the median gap is 0.02 points on a
   quiet curve and 0.72 on a stress curve.
-- The training set was cut to 30,000 of the 64,000 planned sets because the machine was shared;
-  the first 30,000 rows of the Latin hypercube are a uniform sample of the box.
+- The training set was generated in two runs (30,000 sets, then the remaining 34,000) because
+  the machine was shared; a first network trained on the 30,000 sets gave the same conclusions
+  (ROUGH-PLAN, section 8).
 - ρ at its bound on most dates: the three-parameter model is misspecified on the skew level.
 - Realised H from end-of-day implied volatility, biased upward; the 2020–2023 period was read
   before, for the hedging study.
@@ -469,7 +470,7 @@ the vanillas exactly ({rb:.2f} points RMSE), so part of each gap is a vanilla ga
 uv sync --group rough
 uv run --frozen python -m options_lab.build_rough
 uv run --frozen python -m options_lab.varswap
-uv run --frozen python -m options_lab.rough_train run     (resumable; then merge --chunks 30)
+uv run --frozen python -m options_lab.rough_train run     (resumable; then merge --chunks 64)
 uv run --frozen python -m options_lab.rough_net
 uv run --frozen python -m options_lab.rough_calib         (resumable, one file per date)
 uv run --frozen python -m options_lab.roughness
