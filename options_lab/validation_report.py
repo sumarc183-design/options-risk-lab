@@ -354,7 +354,7 @@ accuracy, since no exotic market prices are available.
 | Particle LSV (C++) | Step 8 exotics, step 9 Greeks | Fit with conditions | Stress-date figures indicative: scheme bias of the order of the model spread (F3) |
 | Monte Carlo Greeks and adjoint (C++) | Step 9 | Fit for purpose | Greeks with leverage held fixed, not those of a recalibrated model |
 | Rough Bergomi simulator (C++) | Step 10 | Fit with conditions | 100 steps per maturity is too coarse at the rough corner under stress (F5) |
-| Neural calibration of rough Bergomi | Step 10 | Fit with conditions | ρ at its bound on most dates; 30,000 of 64,000 planned sets (F6) |
+| Neural calibration of rough Bergomi | Step 10 | Fit with conditions | ρ at its bound on more than half the dates (F6) |
 | VaR and ES (FHS, Student-t MC) | Step 6 risk study | Fit with conditions | Conservative on 2020–2023; not for limits or capital without a skew factor (F10) |
 
 Ratings: *fit for purpose* (no open finding affects the use), *fit with conditions* (usable
@@ -481,7 +481,7 @@ measure of the bias. The calibrated points (H about 0.08, η about 2.2) lie near
 corner. There the median gap is {mid_q:.2f} points on the quiet curve (largest {mid_qmax:.2f}) and
 {mid_s:.2f} on the stress curve (90th percentile {mid_s90:.2f}) (F5).
 
-Network accuracy on the 3,000 held-out sets (implied-volatility points):
+Network accuracy on the 6,400 held-out sets (implied-volatility points):
 
 {network}
 
@@ -566,7 +566,7 @@ little power.
 
 Under the rule fixed in advance (step 8), the median skew stickiness ratio of each model must lie
 in the realised interval. Local volatility, Heston and LSV give 2.05–2.92, against a realised
-[1.35, 1.58]; rough Bergomi gives 1.23. All models fail. The deltas and vegas of steps 8–10
+[1.35, 1.58]; rough Bergomi gives 1.24. All models fail. The deltas and vegas of steps 8–10
 therefore rest on dynamics that the data reject (F11).
 
 ## 6. Findings
@@ -578,7 +578,7 @@ therefore rest on dynamics that the data reject (F11).
 | F3 | LSV on stress dates | Euler at daily steps and QE at four steps a day differ by up to 1.6 points on the double no-touch, the order of the model spread | Medium | Stress-date exotic figures are indicative; quiet-date figures are not affected |
 | F4 | Local volatility on SSVI | Power-law skew makes the short end singular; PDE gamma changes by a factor of up to 3.5 with the grid; delta depends on the bump size | Medium | Small-move and 1% Greeks both reported; PDE gamma not used as a reference |
 | F5 | Rough simulator | At 100 steps, gaps to 400 steps are large under stress at the rough corner (median {steep_med:.1f} points, 90th percentile {steep_p90:.1f}) | Medium | Stress-date rough figures are indicative; a finer grid or a second training set is needed before any use on stressed surfaces |
-| F6 | Rough calibration | ρ at its bound on {rho_bound} of {rmonthly} dates; training set cut to 30,000 of 64,000 sets | Medium | Read the parameters as a constrained fit; resuming the generation is possible (checkpointed) |
+| F6 | Rough calibration | ρ at its bound on {rho_bound} of {rmonthly} dates | Medium | Read the parameters as a constrained fit |
 | F7 | Raw SVI | Calendar crossings on {cross_share:.1f}% of adjacent pairs | Low | Multi-expiry use goes through the projection or SSVI |
 | F8 | Screen | The strict convexity screen removes whole sessions (2020: 131 of 250 kept) | Low | Missing sessions carry deltas forward and are reported; unchanged after the freeze |
 | F9 | QE Monte Carlo | A 16-step grid shows a bias of 0.5 bp (19 standard errors) on one contract; error bars exclude discretization bias | Low | Grids of 64 steps or more for bias tests; a convergence check per use |
